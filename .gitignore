@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.vercel/
+.env
+.env.local
+.env.*.local
+*.tsbuildinfo
+next-env.d.ts
+# Contest pilot pack: keep the zip and the raw 2,000-event dump out of git.
+pilot-pack/
+# Private study notes for the walkthrough.
+notes/
+eval/runs/
+.claude/
