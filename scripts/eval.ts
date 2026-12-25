@@ -12,7 +12,7 @@ const arg = (name: string) => {
 
 const mode = (arg("mode") ?? (llmConfigured() ? "llm" : "rules")) as "llm" | "rules";
 if (mode === "llm" && !llmConfigured()) {
-  console.error("No ANTHROPIC_API_KEY set. Run with --mode rules, or set the key.");
+  console.error("No AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT set. Run with --mode rules, or set them.");
   process.exit(1);
 }
 const limit = Number(arg("limit") ?? 0);

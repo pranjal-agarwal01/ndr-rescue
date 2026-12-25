@@ -1,6 +1,6 @@
 # Architecture
 
-NDR Rescue is one Next.js application on Vercel with a Postgres database on Supabase. It talks to three outside systems: the Dellivery TMS (sandbox), Claude Haiku (for understanding customer messages), and the customer (through a web chat that stands in for WhatsApp).
+NDR Rescue is one Next.js application on Vercel with a Postgres database on Supabase. It talks to three outside systems: the Dellivery TMS (sandbox), a GPT-4.1 mini deployment on Azure AI Foundry (for understanding customer messages), and the customer (through a web chat that stands in for WhatsApp).
 
 ## The shape of it
 
@@ -18,7 +18,7 @@ flowchart LR
     wh["/api/tms/webhook"]
     svc["service.ts<br/>orchestrator"]
     eng["engine.ts<br/>state machine"]
-    nlu["nlu/<br/>rules + Claude Haiku"]
+    nlu["nlu/<br/>rules + LLM"]
     wb["writeback.ts<br/>idempotent outbox"]
     cli["tms/client.ts<br/>rate limit, retry, backoff"]
     evalh["/api/eval/*<br/>test hooks"]
@@ -42,7 +42,7 @@ flowchart LR
   opsapi --> svc
   svc --> eng
   eng --> nlu
-  nlu -. masked text .-> claude["Claude Haiku"]
+  nlu -. masked text .-> llm["GPT-4.1 mini<br/>(Azure AI Foundry)"]
   eng --> wb
   wb --> cli
   cli --> writes
@@ -65,7 +65,7 @@ sequenceDiagram
   participant C as Customer
   participant S as service.ts
   participant E as engine.ts
-  participant N as nlu (rules / Haiku)
+  participant N as nlu (rules / LLM)
   participant W as writeback.ts
   participant T as TMS
 
@@ -73,7 +73,7 @@ sequenceDiagram
   S->>S: take the conversation lease (one message at a time)
   S->>E: handleMessage(state, text)
   E->>N: understand(text)
-  Note over N: STOP and yes/no are decided by rules.<br/>Everything else: mask PII, ask Haiku for a form,<br/>fall back to rules if Haiku fails.
+  Note over N: STOP and yes/no are decided by rules.<br/>Everything else: mask PII, ask the model for a form,<br/>fall back to rules if the model fails.
   N-->>E: {intent: reschedule, day: +1, slot: evening}
   E->>E: validate date (IST window, no Sunday)
   E-->>S: reply "To confirm: Saturday 26 Dec, evening. Reply YES"
@@ -95,7 +95,7 @@ sequenceDiagram
 | File | Job |
 |---|---|
 | `src/lib/agent/engine.ts` | The conversation state machine. Pure logic: no database, no network. Decides what to ask, when to confirm, what to write. |
-| `src/lib/nlu/` | Turns a message into a form (`intent`, `day`, `slot`, `address`). `rules.ts` is a regex parser; `llm.ts` calls Claude Haiku with structured output; `index.ts` picks between them. |
+| `src/lib/nlu/` | Turns a message into a form (`intent`, `day`, `slot`, `address`). `rules.ts` is a regex parser; `llm.ts` calls GPT-4.1 mini with strict structured output; `index.ts` picks between them. |
 | `src/lib/templates.ts` | Every sentence the agent can send, in four languages. |
 | `src/lib/pii.ts` | Masks names, phones, emails and all numbers before text goes to the LLM; redacts logs. |
 | `src/lib/tms/client.ts` | TMS HTTP client: rate limiting, retries with backoff and jitter, pagination, typed errors. |

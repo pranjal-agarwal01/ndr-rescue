@@ -93,7 +93,7 @@ export function Numbers() {
                 {data.cost.perRescuedInr == null ? "No rescues yet" : `${rupees(data.cost.perRescuedInr)} per rescued shipment`}
               </p>
               <p className="small muted measure">
-                Total {rupees(data.cost.totalInr)}: {rupees(data.cost.llmInr)} for {data.cost.llmCalls.toLocaleString("en-IN")} Claude Haiku calls (at ₹{data.cost.usdInr} to the dollar)
+                Total {rupees(data.cost.totalInr)}: {rupees(data.cost.llmInr)} for {data.cost.llmCalls.toLocaleString("en-IN")} GPT-4.1 mini calls (at ₹{data.cost.usdInr} to the dollar)
                 and {rupees(data.cost.messagingInr)} for {data.cost.templateMessages.toLocaleString("en-IN")} opening and reminder messages, priced at an assumed
                 ₹{data.cost.whatsappInrPerTemplate} per WhatsApp template. Replies inside an open chat are not charged. Ritu’s ceiling is ₹10 per rescue.
               </p>

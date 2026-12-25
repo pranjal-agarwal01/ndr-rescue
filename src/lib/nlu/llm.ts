@@ -1,16 +1,21 @@
-// LLM understanding with Claude Haiku. The model receives a masked message (no name,
-// phone, house number or pincode) and returns a structured form. Structured outputs
-// guarantee the form's shape; we still verify every number against the original text.
-import Anthropic from "@anthropic-ai/sdk";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+// LLM understanding. The model receives a masked message (no name, phone, house number
+// or pincode) and returns a structured form. Structured outputs guarantee the form's
+// shape; we still verify every number against the original text.
+//
+// The model is a GPT-4.1 mini deployment on Azure AI Foundry, called over its
+// OpenAI-compatible REST endpoint with plain fetch, so there is no SDK to learn here.
 import { z } from "zod";
 import { normalizeDigits } from "../language";
 import { maskForLlm, unmask } from "../pii";
 import { INTENTS, QUESTION_TOPICS, type Nlu, type NluContext } from "./schema";
 
-export const NLU_MODEL = process.env.NLU_MODEL || "claude-haiku-5-5";
-// Claude Haiku 5.5 list price in USD per million tokens (prompts under 100K tokens).
-const PRICE = { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 };
+/** The deployment name in the Foundry portal. */
+export const NLU_MODEL = process.env.AZURE_OPENAI_DEPLOYMENT || "gpt-4.1-mini";
+// GPT-4.1 mini list price in USD per million tokens. Cached input is the part of the
+// prompt (our fixed instructions) that Azure served from its prompt cache.
+const PRICE = { input: 0.4, cachedInput: 0.1, output: 1.6 };
+// A slow model must not stall a customer reply: the rule-based fallback is always there.
+const TIMEOUT_MS = 8_000;
 
 const WEEKDAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
@@ -83,16 +88,11 @@ Examples (context shortened):
 - "Kitne paise dene hain?" -> language hinglish, intent question, question_topic amount
 - "Deliver on [DATE:2026-12-26] after [TIME:17:00]" -> intent reschedule, date "2026-12-26", slot evening`;
 
-let client: Anthropic | null = null;
-function getClient(): Anthropic {
-  // maxRetries 1 and a short timeout: a slow model must not stall a customer reply,
-  // because the rule-based fallback is always available.
-  client ??= new Anthropic({ maxRetries: 1, timeout: 8_000 });
-  return client;
-}
+// The same form as a JSON Schema, which is what the API's strict structured output takes.
+const { $schema: _draft, ...FORM_JSON_SCHEMA } = z.toJSONSchema(FormSchema);
 
 export function llmConfigured(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
+  return Boolean(process.env.AZURE_OPENAI_API_KEY && process.env.AZURE_OPENAI_ENDPOINT);
 }
 
 export interface LlmUsage {
@@ -111,21 +111,42 @@ function digitsIn(text: string): string[] {
   return normalizeDigits(text).match(/\d+/g) ?? [];
 }
 
+/** The parts of a chat-completions response this file reads. */
+interface ChatResponse {
+  choices?: { finish_reason?: string; message?: { content?: string | null } }[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; prompt_tokens_details?: { cached_tokens?: number } };
+}
+
+/** One POST to the deployment, retried once if the service is busy (429) or failing (5xx). */
+async function postChat(body: unknown): Promise<Response> {
+  const url = `${process.env.AZURE_OPENAI_ENDPOINT!.replace(/\/+$/, "")}/chat/completions`;
+  const send = () =>
+    fetch(url, {
+      method: "POST",
+      headers: { "api-key": process.env.AZURE_OPENAI_API_KEY!, "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+  const first = await send();
+  if (first.status !== 429 && first.status < 500) return first;
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return send();
+}
+
 export async function llmNlu(text: string, ctx: NluContext, conversationLanguage: string): Promise<{ nlu: Nlu | null; usage: LlmUsage }> {
   const started = Date.now();
   const { masked, map } = maskForLlm(text, { name: ctx.customerName, today: ctx.today });
   const usage: LlmUsage = { model: NLU_MODEL, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, latencyMs: 0, ok: false };
 
   try {
-    const response = await getClient().messages.parse({
+    const response = await postChat({
       model: NLU_MODEL,
-      max_tokens: 1024,
-      // A form-filling task: no extended thinking, lowest effort, for speed and cost.
-      thinking: { type: "disabled" },
-      output_config: { effort: "low", format: zodOutputFormat(FormSchema) },
-      // The instructions never change, so they are cached; only the short context varies.
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      temperature: 0,
+      max_tokens: 400,
       messages: [
+        // The instructions never change and come first, so Azure caches them; only the
+        // short context below varies.
+        { role: "system", content: SYSTEM_PROMPT },
         {
           role: "user",
           content:
@@ -135,22 +156,36 @@ export async function llmNlu(text: string, ctx: NluContext, conversationLanguage
             `Customer message:\n<message>\n${masked}\n</message>`,
         },
       ],
+      response_format: { type: "json_schema", json_schema: { name: "delivery_form", strict: true, schema: FORM_JSON_SCHEMA } },
     });
-
-    usage.inputTokens = response.usage.input_tokens;
-    usage.outputTokens = response.usage.output_tokens;
-    usage.cacheReadTokens = response.usage.cache_read_input_tokens ?? 0;
-    usage.cacheWriteTokens = response.usage.cache_creation_input_tokens ?? 0;
-    usage.costUsd =
-      (usage.inputTokens * PRICE.input + usage.outputTokens * PRICE.output + usage.cacheReadTokens * PRICE.cacheRead + usage.cacheWriteTokens * PRICE.cacheWrite) / 1_000_000;
     usage.latencyMs = Date.now() - started;
 
-    // A refusal or a cut-off reply has no usable form; the caller falls back to rules.
-    const form = response.stop_reason === "end_turn" ? response.parsed_output : null;
-    if (!form) {
-      usage.error = `stop_reason=${response.stop_reason}`;
+    if (!response.ok) {
+      // Azure's own content filter rejects some abusive messages with a 400. That is fine:
+      // the rule parser recognises abuse without the model.
+      const body = await response.text();
+      if (response.status === 401 || response.status === 403) usage.error = "auth";
+      else if (response.status === 429) usage.error = "rate_limited";
+      else if (body.includes("content_filter")) usage.error = "content_filter";
+      else usage.error = `api_${response.status}`;
       return { nlu: null, usage };
     }
+
+    const data = (await response.json()) as ChatResponse;
+    const cached = data.usage?.prompt_tokens_details?.cached_tokens ?? 0;
+    usage.inputTokens = (data.usage?.prompt_tokens ?? 0) - cached;
+    usage.outputTokens = data.usage?.completion_tokens ?? 0;
+    usage.cacheReadTokens = cached;
+    usage.costUsd = (usage.inputTokens * PRICE.input + cached * PRICE.cachedInput + usage.outputTokens * PRICE.output) / 1_000_000;
+
+    // A refusal, a filtered reply or a cut-off reply has no usable form; the caller falls back to rules.
+    const choice = data.choices?.[0];
+    const parsed = choice?.finish_reason === "stop" && choice.message?.content ? FormSchema.safeParse(JSON.parse(choice.message.content)) : null;
+    if (!parsed?.success) {
+      usage.error = `finish_reason=${choice?.finish_reason ?? "none"}`;
+      return { nlu: null, usage };
+    }
+    const form = parsed.data;
     usage.ok = true;
 
     // Put real values back, then trust numbers only if they appear in the customer's own text.
@@ -185,11 +220,10 @@ export async function llmNlu(text: string, ctx: NluContext, conversationLanguage
     };
   } catch (error) {
     usage.latencyMs = Date.now() - started;
-    // Most specific first. None of these is fatal: the caller uses the rule-based parser.
-    if (error instanceof Anthropic.AuthenticationError) usage.error = "auth";
-    else if (error instanceof Anthropic.RateLimitError) usage.error = "rate_limited";
-    else if (error instanceof Anthropic.APIConnectionError) usage.error = "connection";
-    else if (error instanceof Anthropic.APIError) usage.error = `api_${error.status}`;
+    // None of these is fatal: the caller uses the rule-based parser.
+    if (error instanceof Error && error.name === "TimeoutError") usage.error = "timeout";
+    else if (error instanceof SyntaxError) usage.error = "bad_json";
+    else if (error instanceof TypeError) usage.error = "connection"; // fetch failed to connect
     else usage.error = error instanceof Error ? error.name : "unknown";
     return { nlu: null, usage };
   }

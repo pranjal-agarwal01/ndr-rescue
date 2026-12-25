@@ -76,10 +76,10 @@ Each `tms_api_key` gets its own tenant and its own rate-limit budget. Conversati
 
 | Mode | Outcome accuracy | LLM cost per rescued shipment |
 |---|---|---|
-| Rules only (no LLM) | EVAL_RULES_PLACEHOLDER | ₹0 |
-| Claude Haiku + rules fallback | EVAL_LLM_PLACEHOLDER | EVAL_COST_PLACEHOLDER |
+| Rules only (no LLM) | 300 / 300 | ₹0 |
+| GPT-4.1 mini + rules fallback | 300 / 300 | ₹0.05 (275 model calls cost $0.11 in total; 183 shipments rescued) |
 
-Read these with care: the rule parser was tuned on these same 300 conversations, so its score here is in-sample. The hidden conversations are the reason the LLM is the primary path. Full results, including every failure, are in `eval/results-*.json`.
+Read these with care: the rule parser was tuned on these same 300 conversations and the model's instructions were written with them in view, so both scores are in-sample. The hidden conversations are the reason the LLM is the primary path. Full results, including every failure, are in `eval/results-*.json`.
 
 ## Run it locally
 
@@ -98,7 +98,7 @@ Environment variables (`.env.example` has the full list with comments):
 |---|---|
 | `DATABASE_URL` | Postgres connection string. On Supabase use the transaction pooler (port 6543) and a role with access to schema `ndr`. |
 | `TMS_BASE_URL`, `TMS_API_KEY` | The TMS sandbox and your key (`POST /v1/sandbox/tenants`). |
-| `ANTHROPIC_API_KEY` | For Claude Haiku. Without it the agent runs on the rule parser alone. |
+| `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_API_KEY`, `AZURE_OPENAI_DEPLOYMENT` | A GPT-4.1 mini deployment on Azure AI Foundry. Without these the agent runs on the rule parser alone. |
 | `APP_SECRET` | Random 32 bytes. Signs console sessions and encrypts stored TMS keys. |
 | `CRON_SECRET` | Shared secret for the tick endpoint and the webhook. |
 | `EVAL_HOOKS_ENABLED` | `true` turns on `/api/eval/*`. |
@@ -116,16 +116,16 @@ It polls the TMS NDR feed, starts conversations for new failures, sends the sing
 Commands:
 
 ```bash
-npm test                              # 70 unit tests (no network, no database)
+npm test                              # 76 unit tests (no network, no database)
 npm run typecheck
 npm run eval -- --mode rules          # eval harness without the LLM
-npm run eval                          # eval harness with Claude Haiku (needs ANTHROPIC_API_KEY)
+npm run eval                          # eval harness with the model (needs the AZURE_OPENAI_* variables)
 npm run simulate -- --limit 100       # scripted customers against pilot conversations
 ```
 
 ## How the agent decides (short version)
 
-1. **Understand.** A customer message becomes a small form: intent, day, slot, address parts. STOP and plain yes/no are decided by rules. Everything else goes to Claude Haiku with PII masked, with a rule parser as the fallback.
+1. **Understand.** A customer message becomes a small form: intent, day, slot, address parts. STOP and plain yes/no are decided by rules. Everything else goes to GPT-4.1 mini (a deployment on Azure AI Foundry) with PII masked, with a rule parser as the fallback.
 2. **Decide.** A state machine validates the form (date window, Sunday rule, pincode check) and either asks for what is missing or reads the action back to the customer.
 3. **Confirm.** Nothing is written until the customer says yes.
 4. **Write once.** The action goes to the TMS with a deterministic idempotency key and is recorded in an outbox.
@@ -137,13 +137,13 @@ More detail, diagrams and the trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.m
 
 The rules allow any AI tool and ask for an honest account, so here it is.
 
-**Tool:** Claude Code (Anthropic), used as a coding agent in my project folder. The product itself calls Claude Haiku 5.5 at runtime for message understanding.
+**Tool:** Claude Code (Anthropic), used as a coding agent in my project folder. The product itself calls GPT-4.1 mini on Azure AI Foundry at runtime for message understanding.
 
 **How much of this is AI-written:** almost all of the code, tests and first drafts of the documents were written by Claude Code working from the contest brief, the pilot pack and my instructions. I did not hand-write the modules. My part was directing the work, making the choices listed below, reviewing the result and learning the code well enough to explain it.
 
 **Choices I made**
 
-- Claude Haiku as the model for understanding messages (over Gemini, Groq and OpenAI options), for Hindi and Tamil quality.
+- The model for understanding messages. I first picked Claude Haiku, then switched to GPT-4.1 mini on my Azure AI Foundry resource because I have credits there. The model only fills a form and sits behind one file (`src/lib/nlu/llm.ts`), so the switch did not touch the engine.
 - Vercel and Supabase for hosting, so the live link stays up without a sleeping server.
 - Approved fetching the pilot pack and creating a sandbox key, and creating the database project.
 
@@ -176,7 +176,7 @@ REVIEW_NOTES_PLACEHOLDER
 
 ```
 src/lib/agent/engine.ts     conversation state machine
-src/lib/nlu/                rules parser, Claude Haiku form-filler, schema
+src/lib/nlu/                rules parser, LLM form-filler, schema
 src/lib/templates.ts        every outbound message, four languages
 src/lib/pii.ts              masking before the LLM, log redaction
 src/lib/tms/client.ts       TMS client: rate limit, retry, pagination
