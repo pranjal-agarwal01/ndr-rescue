@@ -4,7 +4,7 @@ An AI agent for Dellivery that contacts customers on chat when a delivery fails,
 
 Built for the India AI Open, Round 2, Forward Deployed Engineer track (Build level).
 
-- **Live link:** LIVE_URL_PLACEHOLDER
+- **Live link:** https://ndr-rescue-rouge.vercel.app
 - **Discovery note (M1):** [docs/discovery.md](docs/discovery.md)
 - **Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md)
 
@@ -156,7 +156,7 @@ The rules allow any AI tool and ask for an honest account, so here it is.
 
 **Where its output was checked, and how**
 
-- 70 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
+- 76 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
 - The eval harness on the 300 sample conversations.
 - End-to-end runs against the live sandbox through the eval hooks, checking the TMS timeline for exactly one write.
 - A design audit, an accessibility review and browser checks at 1440, 1280, 768, 390 and 320 px.
@@ -167,10 +167,6 @@ The rules allow any AI tool and ask for an honest account, so here it is.
 - STOP detection and yes/no confirmation: rules only, so they work when the model does not.
 - Writing replies: the model never writes to a customer. Replies are fixed templates.
 - Dates, pincodes and all TMS writes: validated and executed by code. The model's numbers are accepted only if they appear in the customer's own message.
-
-**What I reviewed myself**
-
-REVIEW_NOTES_PLACEHOLDER
 
 ## Repository map
 

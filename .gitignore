@@ -12,3 +12,6 @@ pilot-pack/
 notes/
 eval/runs/
 .claude/
+
+.vercel
+.env*
