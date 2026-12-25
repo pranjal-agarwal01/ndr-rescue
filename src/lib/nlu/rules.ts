@@ -60,6 +60,8 @@ export function yesNo(text: string): "yes" | "no" | null {
 const DAY_WORDS: [RegExp, number][] = [
   [/day\s*after\s*tomorrow|\bparso[nm]?\b|\bparsu\b|परसों|நாளை\s*மறுநாள்|நாளன்னைக்கு|naalai\s*marunaal/iu, 2],
   [/\bnarso[n]?\b|नरसों|\b(in|after)\s*(3|three)\s*days\b/iu, 3],
+  // "Next week" is outside the 3-day window; mapping it to +7 lets the engine explain that.
+  [/\bnext\s*week\b|\bagle\s*(hafte|week)\b|अगले\s*(हफ़्ते|हफ्ते|सप्ताह)|அடுத்த\s*வாரம்/iu, 7],
   [/\btomorrow\b|\btmrw\b|\btmr\b|\btomm?orow\b|\bkal\b|कल|நாளை|நாளைக்கு|\bnaalai\b/iu, 1],
   [/\btoday\b|\baaj\b|आज|இன்று|இன்னைக்கு/iu, 0],
 ];
@@ -106,6 +108,12 @@ export function parseDay(text: string, today: string): { day: DayRequest | null;
 // ---------- address ----------
 const ADDRESS_SIGNAL =
   /\b(flat|house|h\.?\s?no|plot|door|floor|block|tower|lane|gali|sector|road|rd|street|st|nagar|colony|apartments?|society|residency|enclave|vihar|near|landmark|opp(osite)?|behind|beside|pin\s?code|pin|address|ghar\s*ka\s*number)\b|पता|पिन\s?कोड|के\s*पास|मकान|गली|मोहल्ला|முகவரி|பின்\s?கோடு|அருகில்|வீடு|தெரு/iu;
+// Words that make a piece of text look like a street address. "landmark", "near" and
+// "pincode" are not enough on their own: "koi landmark nahi hai" is not an address.
+const STREET_WORD =
+  /\b(flat|house|h\.?\s?no|plot|door|floor|block|tower|lane|gali|sector|road|rd|street|nagar|colony|apartments?|society|residency|enclave|vihar|marg|chowk|bazaar|market|phase|cross|main)\b|मकान|गली|मोहल्ला|नगर|कॉलोनी|வீடு|தெரு|நகர்/iu;
+const NO_LANDMARK =
+  /\b(no|koi|kuch)\s+(landmark|nishaan)\b|\blandmark\s+(nahi+n?|nhi|none|no)\b|\b(nahi+n?|nhi)\s+hai\b.*landmark|landmark.*\b(nahi+n?|nhi)\s+hai\b|लैंडमार्क\s*नहीं|कोई\s*लैंडमार्क\s*नहीं|அடையாளம்\s*(எதுவும்\s*)?இல்லை|landmark\s*இல்லை/iu;
 const PIN_WORD = /pin\s?code|zip\s?code|\bpin\b|पिन\s?कोड|पिन|பின்\s?கோடு|பின்/giu;
 const LANDMARK_BEFORE = /^(?:near(?:\s+to|by)?|landmark\s*(?:is|:|-)?|opp(?:osite)?\.?(?:\s+to)?|behind|beside|next\s+to|in\s+front\s+of)\s+(.+)$/iu;
 const LANDMARK_AFTER = /^(.+?)\s+(?:ke\s+(?:paas|pass|pas|samne|saamne|peeche|bagal)|के\s+(?:पास|सामने|पीछे|बगल)|அருகில்|அருகே|பக்கத்தில்|எதிரில்|பின்னால்)\s*(?:hai|है)?$/iu;
@@ -124,6 +132,7 @@ function findPincode(text: string): string | null {
 
 export function parseAddress(raw: string): AddressParts | null {
   const text = normalizeDigits(raw).trim();
+  if (NO_LANDMARK.test(text) && !/\d{5,7}/.test(text)) return null; // "there is no landmark" is an answer, not an address
   const pincode = findPincode(text);
   if (!pincode && !ADDRESS_SIGNAL.test(text)) return null;
 
@@ -152,7 +161,7 @@ export function parseAddress(raw: string): AddressParts | null {
   // This stops "Sorry, it is 400021" from producing line1 = "Sorry, it is".
   let line = line1.join(", ");
   const leftover = line.replace(PIN_ONLY_FILLER, "").replace(/[\s,.-]/g, "");
-  if (!(/\d/.test(line) || ADDRESS_SIGNAL.test(line)) || leftover.length < 3) line = "";
+  if (!(/\d/.test(line) || STREET_WORD.test(line)) || leftover.length < 3) line = "";
 
   if (!line && !landmark && !pincode) return null;
   return { line1: line || null, landmark, city: null, pincode };
@@ -194,9 +203,19 @@ export function rulesNlu(text: string, ctx: NluContext): Nlu {
 
   const yn = yesNo(t);
   if (yn) return result(yn, { source: "fast" });
+  // "No landmark" answers the landmark question. Anywhere else it changes nothing.
+  if (NO_LANDMARK.test(t) && !/\d{5,7}/.test(t)) return result(ctx.awaiting === "landmark" ? "no" : "unclear");
+  if (has(t, /\bwho\s+(is|are)\s+(this|you|u)\b|\b(kaun|kon)\s+(ho|hai|bol)\w*|\baap\s+(kaun|kon)\b|आप\s*कौन|कौन\s*(बोल|हो|है)|நீங்கள்\s*யார்|யார்\s*(இது|நீங்கள்)/iu)) return result("question", { questionTopic: "identity" });
 
   const isQuestion = has(t, QUESTION_MARK);
   const address = parseAddress(t);
+  // An address is written in Roman letters whatever language the customer speaks, so the
+  // language is judged on the words around it. Only an address -> keep the current language.
+  if (address) {
+    let around = t;
+    for (const part of [address.line1, address.landmark, address.pincode]) if (part) around = around.replace(part, " ");
+    base.language = detectLanguage(around.replace(/\b(near|landmark|pincode|pin|address)\b/gi, " "));
+  }
   const { day, slot } = parseDay(t, ctx.today);
   // "What is the cricket score today?" mentions a day but is not about the delivery.
   const offTopicQuestion = (isQuestion || has(t, OFF_TOPIC)) && !slot && !address && !has(t, ABOUT_DELIVERY) && !has(t, WANT) && !has(t, PREPAID);

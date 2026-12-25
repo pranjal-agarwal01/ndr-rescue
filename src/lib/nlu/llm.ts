@@ -39,14 +39,14 @@ Privacy tokens: numbers and personal details in the message were replaced before
 - [DATE:YYYY-MM-DD] is a calendar date the customer mentioned. [TIME:HH:MM] is a clock time.
 
 Fields:
-- language: en, hinglish, hi (Devanagari script) or ta (Tamil script, or Tamil written in Roman letters). For a message with no real words (only a number, "ok", an emoji) use the language of the context line "Conversation language".
+- language: en, hinglish, hi (Devanagari script) or ta (Tamil script, or Tamil written in Roman letters). For a message with no real words (only a number, "ok", an emoji) use the language of the context line "Conversation language". An address is written in Roman letters by speakers of every language, so a message that is only an address also keeps the conversation language; judge by the words around the address.
 - intent: the main thing the message does.
   - reschedule: asks for delivery on some day or time. "kal shaam ko bhej do", "tomorrow morning works".
   - address: gives or corrects any part of the address, a landmark or a pincode.
   - prepaid: wants to pay online, by UPI or card, or asks for a payment link.
   - refuse: does not want the parcel, asks to cancel or return it, or says they never ordered it.
   - want_delivery: wants the parcel but gives no day, time or address. "haan chahiye", "yes I want it".
-  - yes / no: only agrees or disagrees with what the agent just asked. "Yes, correct", "Haan sahi hai", "ஆம், சரி", "nahi".
+  - yes / no: only agrees or disagrees with what the agent just asked. "Yes, correct", "Haan sahi hai", "ஆம், சரி", "nahi". When the agent is waiting for a landmark and the customer says there is none ("koi landmark nahi hai", "no landmark"), that is no, with all address fields null.
   - opt_out: wants no more messages. "STOP", "unsubscribe", "message mat bhejo". Anger alone ("stop wasting my time") is abuse, not opt_out.
   - abuse: insults, swearing or threats, with no delivery request in the same message.
   - promise_request: asks for or demands a discount, refund, cashback, compensation or free delivery, including as a condition ("discount do toh le lunga").
@@ -56,7 +56,7 @@ Fields:
   - unclear: you cannot tell.
   If a message both insults and gives a usable delivery request, choose the delivery intent.
   If a message gives an address and also a day or time, choose address and still fill day and slot.
-- day_offset: 0 for today (aaj, आज, இன்று), 1 for tomorrow (kal, कल, நாளை), 2 for the day after tomorrow (parso, परसों, நாளை மறுநாள்), 3 for three days from now. "kal" always means tomorrow here. Otherwise null.
+- day_offset: 0 for today (aaj, आज, இன்று), 1 for tomorrow (kal, कल, நாளை), 2 for the day after tomorrow (parso, परसों, நாளை மறுநாள்), 3 for three days from now, 7 for "next week" (agle hafte, अगले हफ्ते, அடுத்த வாரம்). "kal" always means tomorrow here. Words like "after Monday" or "Monday ke baad" do not name a day: leave day fields null and use intent want_delivery. Otherwise null.
 - weekday: if the customer names a weekday instead. Otherwise null.
 - date: the YYYY-MM-DD from a [DATE:...] token, if any. Otherwise null.
 - slot: morning (subah, सुबह, காலை, before 12:00), afternoon (dopahar, दोपहर, மதியம், 12:00 to 16:00), evening (shaam, raat, शाम, மாலை, night, 16:00 or later). A [TIME:...] token maps to a slot the same way. Otherwise null.

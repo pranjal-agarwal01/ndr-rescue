@@ -372,6 +372,11 @@ export interface TemplateVars {
   tone?: "friendly" | "formal";
 }
 
+/** The words that join two confirmed actions ("..., and ..."). Kept with its spaces. */
+export function joiner(lang: Lang): string {
+  return TEMPLATES.and[lang];
+}
+
 /** Fill a template. Unknown placeholders are left empty rather than shown to a customer. */
 export function render(key: TemplateKey, lang: Lang, vars: TemplateVars = {}): string {
   const greet = GREETING[vars.tone ?? "friendly"][lang];

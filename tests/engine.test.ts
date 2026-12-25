@@ -259,3 +259,54 @@ describe("silence and failures", () => {
     expect(later.reply?.keys).toEqual(["date_slot_passed", "confirm"]);
   });
 });
+
+describe("edge cases found by reading transcripts", () => {
+  it("a slot change after booking keeps the agreed day", async () => {
+    const t = setup("CUSTOMER_NOT_REACHABLE");
+    await t.say("tomorrow evening");
+    await t.say("yes");
+    expect((await t.say("can you make it afternoon instead")).reply?.keys).toEqual(["confirm"]);
+    await t.say("yes");
+    expect(t.writes[1]).toEqual({ type: "reattempt", date: "2026-12-25", slot: "afternoon" });
+  });
+
+  it("'no landmark' is never mistaken for an address line", async () => {
+    const t = setup("ADDRESS_ISSUE", { preferred: "hi" });
+    await t.say("Flat 12, Rose Apartments, MG Road");
+    expect(t.state.language).toBe("hi"); // an address alone does not switch the language to English
+    await t.say("110016");
+    const again = await t.say("koi landmark nahi hai");
+    expect(again.reply?.keys).toEqual(["confirm"]); // the proposal is kept and asked again
+    await t.say("haan");
+    expect(t.writes).toEqual([{ type: "address_update", line1: "Flat 12, Rose Apartments, MG Road", landmark: null, city: "Mumbai", pincode: "110016" }]);
+  });
+
+  it("explains the 3-day window when the customer asks for next week", async () => {
+    const t = setup("FUTURE_DELIVERY_REQUESTED");
+    const r = await t.say("come next week");
+    expect(r.reply?.keys).toEqual(["date_too_far", "ask_slot"]);
+    await t.say("morning");
+    await t.say("yes");
+    expect(t.writes).toEqual([{ type: "reattempt", date: "2026-12-26", slot: "morning" }]); // the 27th is a Sunday
+  });
+
+  it("joins two confirmed actions with proper spacing", async () => {
+    const t = setup("COD_NOT_READY");
+    const r = await t.say("I will pay online, deliver tomorrow morning");
+    expect(r.reply?.text).toContain("₹399, and we will deliver");
+    await t.say("yes");
+    expect(t.writes.map((w) => w.type)).toEqual(["prepaid", "reattempt"]);
+  });
+
+  it("brings in a person after three bare okays", async () => {
+    const t = setup("CUSTOMER_NOT_REACHABLE");
+    await t.say("ok");
+    await t.say("ok");
+    expect((await t.say("ok")).reply?.keys).toEqual(["handoff"]);
+  });
+
+  it("answers 'who is this' instead of calling it off-topic", async () => {
+    const t = setup("CUSTOMER_NOT_REACHABLE");
+    expect((await t.say("who is this?")).reply?.keys).toEqual(["answer_identity", "ask_day_slot"]);
+  });
+});

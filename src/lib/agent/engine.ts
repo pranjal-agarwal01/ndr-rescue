@@ -15,7 +15,7 @@ import { openingLanguage } from "../language";
 import type { LlmUsage } from "../nlu/llm";
 import type { AddressParts, Awaiting, Nlu, NluContext } from "../nlu/schema";
 import { firstName } from "../pii";
-import { addressText, dayName, render, slotName, type TemplateKey, type TemplateVars } from "../templates";
+import { addressText, dayName, joiner, render, slotName, type TemplateKey, type TemplateVars } from "../templates";
 import { dateProblem, istToday, nearestBookable, requestedDate } from "../time";
 import type { Action, ActionType, BrandConfig, Lang, ShipmentContext, Slot } from "../types";
 
@@ -197,7 +197,7 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
     s.pending = actions;
     s.phase = "confirming";
     s.awaiting = "confirmation";
-    const summary = actions.map((a) => render(`sum_${a.type}` as TemplateKey, s.language, { ...vars, ...describe(a) })).join(render("and", s.language));
+    const summary = actions.map((a) => render(`sum_${a.type}` as TemplateKey, s.language, { ...vars, ...describe(a) })).join(joiner(s.language));
     say("confirm", { summary });
     events.push({ type: "confirm_requested", detail: { actions: actions.map((a) => a.type) } });
   };
@@ -258,16 +258,18 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
     if (d.date || d.slot) {
       if (!allowed("reattempt")) return handoff("reattempt_not_allowed");
       if (!d.date) { s.phase = "open"; s.awaiting = "day"; return void say("ask_day", { slot: slotName(d.slot!, s.language) }); }
-      if (!d.slot) { s.phase = "open"; s.awaiting = "slot"; return void say("ask_slot", { date: dayName(d.date, s.language) }); }
-      const problem = dateProblem(d.date, d.slot, deps.now);
+      // Check the day as soon as we know it, even before the slot, so a customer who asks
+      // for "next week" or "Sunday" hears why not straight away.
+      const problem = dateProblem(d.date, d.slot ?? null, deps.now);
       if (problem) {
-        const alt = nearestBookable(d.date, d.slot, deps.now);
+        const alt = nearestBookable(d.date, d.slot ?? null, deps.now);
         if (!alt) return handoff("no_bookable_slot");
         events.push({ type: "date_adjusted", detail: { asked: d.date, problem, offered: alt.date } });
         say(problem === "sunday" ? "date_sunday" : problem === "too_far" ? "date_too_far" : "date_slot_passed");
         d.date = alt.date;
-        d.slot = alt.slot;
+        if (d.slot) d.slot = alt.slot;
       }
+      if (!d.slot) { s.phase = "open"; s.awaiting = "slot"; return void say("ask_slot", { date: dayName(d.date, s.language) }); }
       actions.push({ type: "reattempt", date: d.date, slot: d.slot });
     }
 
@@ -367,7 +369,10 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
   } else if (s.phase === "resolved") {
     if (actionable && nlu.intent !== "want_delivery") {
       s.phase = "open";
-      s.draft = {};
+      // A change to a booking starts from that booking: "make it afternoon instead"
+      // keeps the day that was already agreed.
+      const booked = [...s.done].reverse().find((a) => a.type === "reattempt");
+      s.draft = booked?.type === "reattempt" && gaveDay && !gaveAddress ? { date: booked.date, slot: booked.slot } : {};
       events.push({ type: "reopened" });
     } else if (!["promise_request", "question", "human"].includes(nlu.intent)) {
       say("resolved_ack");
@@ -441,7 +446,12 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
     return finish(nlu, usage);
   } else if ((nlu.intent === "unclear" || nlu.intent === "no") && !gaveDay && !gaveAddress) {
     if (++s.unclear >= 3) handoff("not_understood");
+    else if (s.phase === "confirming" && s.pending.length) askConfirmation(s.pending); // keep the proposal, ask again
     else say("ask_clarify");
+    return finish(nlu, usage);
+  } else if ((nlu.intent === "yes" || nlu.intent === "want_delivery") && draftEmpty && ++s.unclear >= 3) {
+    // "ok", "ok", "ok" with no details: stop repeating the question and bring in a person.
+    handoff("not_understood");
     return finish(nlu, usage);
   }
 
