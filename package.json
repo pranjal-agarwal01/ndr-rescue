@@ -9,8 +9,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "eval": "tsx scripts/eval.ts",
-    "simulate": "tsx scripts/simulate.ts"
+    "eval": "tsx --env-file-if-exists=.env.local scripts/eval.ts",
+    "simulate": "tsx --env-file-if-exists=.env.local scripts/simulate.ts"
   },
   "engines": {
     "node": ">=20"

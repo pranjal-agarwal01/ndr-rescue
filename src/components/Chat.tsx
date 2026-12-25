@@ -114,15 +114,15 @@ export function Chat({ token }: { token: string }) {
     rec.onerror = () => setCallNote("Could not hear you. Tap Speak to try again, or type your answer.");
     rec.onend = async () => {
       if (!callLive.current || !heard) return;
-      setCallNote("Working on it");
+      setCallNote("Working on it…");
       const replies = await send(heard, "voice");
       const fresh = await api<ChatState>(`/api/chat/${token}?after=0`).catch(() => null);
       const replyLang = fresh?.language ?? lang;
       for (const reply of replies) await speak(reply, replyLang);
-      if (replies.length) { setCallNote("Listening"); listenThenReply(replyLang); }
+      if (replies.length) listenThenReply(replyLang);
       else hangUp();
     };
-    setCallNote("Listening");
+    setCallNote("Listening…");
     rec.start();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [send, speak, token]);
@@ -152,8 +152,8 @@ export function Chat({ token }: { token: string }) {
       <header className="chat-head">
         <div className="chat-avatar" aria-hidden="true">D</div>
         <div>
-          <div style={{ fontWeight: 650 }}>Dellivery</div>
-          <div className="sub">{info ? `Delivery partner for your ${info.brand} order` : "Loading"}</div>
+          <h1 className="chat-title" translate="no">Dellivery</h1>
+          <div className="sub">{info ? `Delivery partner for your ${info.brand} order` : "Loading…"}</div>
         </div>
       </header>
 
@@ -167,7 +167,7 @@ export function Chat({ token }: { token: string }) {
         {call === "live" ? (
           <div className="callbar">
             <span>On a call with Dellivery. {callNote}</span>
-            <span style={{ display: "flex", gap: 8 }}>
+            <span className="call-actions">
               <button className="btn" onClick={() => listenThenReply(info?.language ?? "en")}>Speak</button>
               <button className="btn btn-primary" onClick={hangUp}>End call</button>
             </span>
@@ -175,22 +175,22 @@ export function Chat({ token }: { token: string }) {
         ) : null}
         {messages.map((m) => (
           m.from === "system"
-            ? <p key={m.id} className="typing" style={{ alignSelf: "center" }}>{m.text}, {clock(m.at)}</p>
+            ? <p key={m.id} className="system-line">{m.text}, {clock(m.at)}</p>
             : <div key={m.id} className={`bubble ${m.from}`}>{m.text}<time dateTime={m.at}>{m.from === "team" ? "Dellivery team, " : ""}{clock(m.at)}</time></div>
         ))}
         {pending ? <div className="bubble me pending">{pending}</div> : null}
-        {pending ? <p className="typing">Dellivery is typing</p> : null}
+        {pending ? <p className="typing">Dellivery is typing…</p> : null}
         {error ? <p className="error small" role="alert">{error}</p> : null}
         <div ref={end} />
       </div>
 
       {info?.closed ? (
-        <p className="chat-compose small muted" style={{ gridTemplateColumns: "1fr" }}>You have unsubscribed. We will not message you again about this order.</p>
+        <p className="chat-compose note small muted">You have unsubscribed. We will not message you again about this order.</p>
       ) : (
-        <form className="chat-compose" onSubmit={submit} style={{ gridTemplateColumns: "1fr auto" }}>
+        <form className="chat-compose" onSubmit={submit}>
           <label>
             <span className="sr-only">Your message</span>
-            <textarea className="input" rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder="Type a message" maxLength={2000} />
+            <textarea className="input" rows={1} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={onKey} placeholder="Type a message…" maxLength={2000} autoComplete="off" name="message" />
           </label>
           <button className="btn btn-primary round" disabled={!draft.trim() || pending !== null} aria-label="Send message">
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 20.5 21 12 3 3.5v6.6l11 1.9-11 1.9z" /></svg>

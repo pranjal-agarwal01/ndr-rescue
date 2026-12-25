@@ -18,7 +18,8 @@ export function OpsNav({ name }: { name: string }) {
   }
   return (
     <header className="topbar">
-      <Link href="/ops" className="brandmark"><span>NDR</span>Rescue</Link>
+      <a className="skip" href="#main">Skip to content</a>
+      <Link href="/ops" className="brandmark" translate="no"><span>NDR</span>Rescue</Link>
       <nav className="topnav" aria-label="Console">
         {LINKS.map((l) => (
           <Link key={l.href} href={l.href} aria-current={path === l.href ? "page" : undefined}>{l.label}</Link>

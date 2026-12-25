@@ -1,7 +1,7 @@
 "use client";
 // The ops desk's main screen: live list on the left, the conversation in the middle,
 // the shipment "label" with its timeline and actions on the right.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ago, usePoll } from "@/lib/client";
 import { LANGUAGES, REASONS, STATUSES, outcomeLabel } from "@/lib/labels";
 import { ConversationPane } from "./ConversationPane";
@@ -23,15 +23,35 @@ export function Queue() {
   const [selected, setSelected] = useState<string | null>(null);
   const [show, setShow] = useState<"list" | "conv" | "side">("list");
 
+  // Filters and the open conversation live in the URL, so a desk agent can share a link
+  // to exactly what they are looking at. Read once on load, written back on every change.
+  const [urlRead, setUrlRead] = useState(false);
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    setFilters({ scope: p.get("scope") ?? "pilot", status: p.get("status") ?? "", reason: p.get("reason") ?? "", language: p.get("language") ?? "", q: p.get("q") ?? "" });
+    const open = p.get("c");
+    if (open) { setSelected(open); setShow("conv"); }
+    setUrlRead(true);
+  }, []);
+  useEffect(() => {
+    if (!urlRead) return;
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters)) if (v && v !== EMPTY[k as keyof typeof EMPTY]) p.set(k, v);
+    if (selected) p.set("c", selected);
+    const next = p.toString();
+    window.history.replaceState(null, "", next ? `?${next}` : window.location.pathname);
+  }, [filters, selected, urlRead]);
+
   const query = new URLSearchParams({ ...filters, page: String(page) }).toString();
-  const { data, error, refresh } = usePoll<ListResponse>(`/api/ops/conversations?${query}`, 5000);
+  const { data, error, refresh } = usePoll<ListResponse>(urlRead ? `/api/ops/conversations?${query}` : null, 5000);
 
   const set = (patch: Partial<typeof EMPTY>) => { setFilters((f) => ({ ...f, ...patch })); setPage(1); };
   const total = data ? Object.values(data.counts).reduce((a, b) => a + b, 0) : 0;
   const shown = filters.status ? data?.counts[filters.status] ?? 0 : total;
 
   return (
-    <div className="desk" data-show={show}>
+    <main id="main" className="desk" data-show={show}>
+      <h1 className="sr-only">Conversation queue</h1>
       <section className="pane pane-list" aria-label="Conversations">
         <div className="pane-head">
           <div className="tabs" role="group" aria-label="Filter by status">
@@ -45,7 +65,7 @@ export function Queue() {
           <div className="filters">
             <label className="wide">
               <span className="sr-only">Search by AWB or customer name</span>
-              <input className="input" type="search" placeholder="Search AWB or name" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
+              <input className="input" type="search" placeholder="Search AWB or name…" autoComplete="off" name="q" value={filters.q} onChange={(e) => set({ q: e.target.value })} />
             </label>
             <label>
               <span className="sr-only">Failure reason</span>
@@ -74,7 +94,7 @@ export function Queue() {
         <div className="pane-body">
           {error ? <p className="empty error" role="alert">{error}</p> : null}
           {data && data.rows.length === 0 ? <p className="empty">No conversations match these filters.</p> : null}
-          {!data && !error ? <p className="empty">Loading conversations</p> : null}
+          {!data && !error ? <p className="empty">Loading conversations…</p> : null}
           {data?.rows.map((r) => (
             <button key={r.id} className={r.status === "needs_human" ? "row needs" : "row"} aria-current={selected === r.id}
               onClick={() => { setSelected(r.id); setShow("conv"); }}>
@@ -104,6 +124,6 @@ export function Queue() {
       ) : (
         <section className="pane pane-conv"><p className="empty">Pick a conversation from the list to read it, take it over, or change the delivery.</p></section>
       )}
-    </div>
+    </main>
   );
 }

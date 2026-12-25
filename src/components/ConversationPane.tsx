@@ -90,7 +90,7 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
   }
 
   async function loadTms() {
-    setTms("Loading from the TMS");
+    setTms("Loading from the TMS…");
     try {
       const r = await api<{ tms: { status: string; next_attempt: { date: string; slot: string } | null; timeline?: { at: string; event: string; detail: string }[] } | null }>(`/api/ops/conversations/${id}?tms=1`);
       setTms(r.tms ? [`Status ${r.tms.status}`, ...(r.tms.timeline ?? []).map((t) => `${clock(t.at)} ${t.event} ${t.detail}`)].join("\n") : "Not found in the TMS.");
@@ -100,7 +100,7 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
   }
 
   if (error) return <section className="pane pane-conv"><p className="empty error" role="alert">{error}</p></section>;
-  if (!data) return <section className="pane pane-conv"><p className="empty">Loading conversation</p></section>;
+  if (!data) return <section className="pane pane-conv"><p className="empty">Loading conversation…</p></section>;
 
   const c = data.conversation;
   const human = c.mode === "human";
@@ -143,13 +143,13 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
             <form className="composer" onSubmit={send}>
               <label>
                 <span className="sr-only">Message to customer</span>
-                <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Write to ${c.customer_name}`} maxLength={2000} />
+                <input className="input" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={`Write to ${c.customer_name}…`} maxLength={2000} autoComplete="off" name="message" />
               </label>
               <button className="btn btn-primary" disabled={busy || !draft.trim()}>Send</button>
-              {problem ? <p className="error small" role="alert" style={{ gridColumn: "1 / -1" }}>{problem}</p> : null}
+              {problem ? <p className="error small full" role="alert">{problem}</p> : null}
             </form>
           ) : (
-            <p className="composer small muted" style={{ gridTemplateColumns: "1fr" }}>
+            <p className="composer note small muted">
               {c.status === "opted_out" ? "This customer opted out and must not be messaged." : "The agent is handling this chat. Take over to write to the customer yourself."}
             </p>
           )}
@@ -158,14 +158,14 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
 
       <aside className="pane pane-side" aria-label="Shipment">
         <div className="pane-body">
-          <button className="btn btn-quiet pane-switch" style={{ margin: "8px 8px 0" }} onClick={() => setShow("conv")}>Back to chat</button>
+          <button className="btn btn-quiet pane-switch back-to-chat" onClick={() => setShow("conv")}>Back to chat</button>
           <div className="label">
             <div className="label-top">
               <div>
                 <div className="small muted">AWB</div>
-                <div className="label-awb num">{c.awb}</div>
+                <div className="label-awb num" translate="no">{c.awb}</div>
               </div>
-              <div className="small" style={{ textAlign: "right" }}>{c.brand}<br />Attempt {c.attempt_no ?? "?"}</div>
+              <div className="small label-side">{c.brand}<br />Attempt {c.attempt_no ?? "?"}</div>
             </div>
             <div className="barcode" style={{ backgroundImage: barcode(c.awb) }} role="presentation" />
             <dl className="label-grid">
@@ -203,14 +203,18 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
               ) : null}
               {action === "address_update" ? (
                 <>
-                  <label className="field"><span>House, street, area</span><input className="input" name="line1" required defaultValue={c.address.line1} /></label>
+                  <label className="field"><span>House, street, area</span><input className="input" name="line1" required autoComplete="off" defaultValue={c.address.line1} /></label>
                   <div className="two">
-                    <label className="field"><span>Landmark</span><input className="input" name="landmark" defaultValue={c.address.landmark ?? ""} /></label>
-                    <label className="field"><span>Pincode</span><input className="input num" name="pincode" required inputMode="numeric" pattern="[0-9]{6}" defaultValue={c.address.pincode} /></label>
+                    <label className="field"><span>Landmark</span><input className="input" name="landmark" autoComplete="off" defaultValue={c.address.landmark ?? ""} /></label>
+                    <label className="field"><span>Pincode</span><input className="input num" name="pincode" required autoComplete="off" inputMode="numeric" pattern="[0-9]{6}" defaultValue={c.address.pincode} /></label>
                   </div>
                 </>
               ) : null}
-              {action === "rto" ? <label className="field"><span>Reason</span><input className="input" name="reason" defaultValue="Customer does not want the order" /></label> : null}
+              {action === "rto" ? <label className="field"><span>Reason</span><input className="input" name="reason" autoComplete="off" defaultValue="Customer does not want the order" /></label> : null}
+              {action === "rto" || action === "opt_out" ? (
+                // These two cannot be undone in the TMS, so the desk has to tick a box first.
+                <label className="checks"><input type="checkbox" required /> I understand this cannot be undone</label>
+              ) : null}
               <button className="btn btn-primary" disabled={busy}>Write to TMS</button>
               {problem && !human ? <p className="error small" role="alert">{problem}</p> : null}
               <p className="small muted">Uses the same idempotent write-back as the agent, so a repeated click cannot double-book.</p>
@@ -235,7 +239,7 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
               })}
             </ol>
             <button className="btn btn-quiet" onClick={loadTms}>Compare with the TMS</button>
-            {tms ? <pre className="small" style={{ whiteSpace: "pre-wrap", margin: 0 }}>{tms}</pre> : null}
+            {tms ? <pre className="tms-dump">{tms}</pre> : null}
           </div>
         </div>
       </aside>

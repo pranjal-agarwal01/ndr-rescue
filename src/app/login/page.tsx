@@ -26,14 +26,14 @@ export default function LoginPage() {
         <h1>Sign in to the NDR desk</h1>
         <label className="field">
           <span>Email</span>
-          <input className="input" name="email" type="email" autoComplete="username" required defaultValue="ritu@dellivery.example" />
+          <input className="input" name="email" type="email" autoComplete="username" spellCheck={false} required defaultValue="ritu@dellivery.example" />
         </label>
         <label className="field">
           <span>Password</span>
           <input className="input" name="password" type="password" autoComplete="current-password" required />
         </label>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        <button className="btn btn-primary" disabled={busy}>{busy ? "Signing in" : "Sign in"}</button>
+        <button className="btn btn-primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
         <p className="small muted">This is a pilot with test data. Test logins are listed in the README of the repository.</p>
       </form>
     </main>

@@ -16,7 +16,9 @@ interface Metrics {
 }
 
 const pct = (part: number, whole: number) => (whole ? `${Math.round((100 * part) / whole)}%` : "0%");
-const rupees = (n: number) => `₹${n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString("en-IN")}`;
+const INR = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 });
+const INR_WHOLE = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const rupees = (n: number) => (n < 10 ? INR.format(n) : INR_WHOLE.format(n));
 
 function duration(seconds: number | null): string {
   if (seconds == null) return "No data yet";
@@ -27,7 +29,7 @@ function duration(seconds: number | null): string {
 
 function Breakdown({ title, groups, names }: { title: string; groups: Group[]; names: Record<string, string> }) {
   return (
-    <section className="panel" style={{ padding: 0, overflowX: "auto" }}>
+    <section className="panel table-wrap">
       <table className="table">
         <caption className="sr-only">{title}</caption>
         <thead>
@@ -36,12 +38,12 @@ function Breakdown({ title, groups, names }: { title: string; groups: Group[]; n
         <tbody>
           {groups.map((g) => (
             <tr key={g.key}>
-              <th scope="row" style={{ color: "var(--ink)", fontSize: 15 }}>{names[g.key] ?? g.key}</th>
+              <th scope="row">{names[g.key] ?? g.key}</th>
               <td className="n num">{g.contacted.toLocaleString("en-IN")}</td>
               <td className="n num">{g.replied.toLocaleString("en-IN")}</td>
               <td className="n num">{g.rescued.toLocaleString("en-IN")}</td>
               <td>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 44px", gap: 8, alignItems: "center" }} title={`${g.rescued} rescued of ${g.replied} who replied`}>
+                <div className="ratio" title={`${g.rescued} rescued of ${g.replied} who replied`}>
                   <div className="bar"><i style={{ width: pct(g.rescued, g.replied) }} /></div>
                   <span className="num small">{pct(g.rescued, g.replied)}</span>
                 </div>
@@ -59,9 +61,9 @@ export function Numbers() {
   const { data, error } = usePoll<Metrics>(`/api/ops/metrics?scope=${scope}`, 15000);
 
   return (
-    <main className="page">
+    <main id="main" className="page">
       <div className="inner">
-        <div className="conv-head" style={{ padding: 0, border: 0 }}>
+        <div className="page-head">
           <h1>How the pilot is doing</h1>
           <label>
             <span className="sr-only">Which conversations</span>
@@ -73,7 +75,7 @@ export function Numbers() {
           </label>
         </div>
         {error ? <p className="error" role="alert">{error}</p> : null}
-        {!data && !error ? <p className="muted">Loading numbers</p> : null}
+        {!data && !error ? <p className="muted">Loading numbers…</p> : null}
         {data ? (
           <>
             <section className="figures" aria-label="Headline numbers">
@@ -87,13 +89,13 @@ export function Numbers() {
 
             <section className="panel">
               <h2>What a rescue costs</h2>
-              <p className="num" style={{ fontSize: 22, fontWeight: 650 }}>
+              <p className="num cost-line">
                 {data.cost.perRescuedInr == null ? "No rescues yet" : `${rupees(data.cost.perRescuedInr)} per rescued shipment`}
               </p>
-              <p className="small muted" style={{ maxWidth: "75ch" }}>
+              <p className="small muted measure">
                 Total {rupees(data.cost.totalInr)}: {rupees(data.cost.llmInr)} for {data.cost.llmCalls.toLocaleString("en-IN")} Claude Haiku calls (at ₹{data.cost.usdInr} to the dollar)
                 and {rupees(data.cost.messagingInr)} for {data.cost.templateMessages.toLocaleString("en-IN")} opening and reminder messages, priced at an assumed
-                ₹{data.cost.whatsappInrPerTemplate} per WhatsApp template. Replies inside an open chat are not charged. Ritu&apos;s ceiling is ₹10 per rescue.
+                ₹{data.cost.whatsappInrPerTemplate} per WhatsApp template. Replies inside an open chat are not charged. Ritu’s ceiling is ₹10 per rescue.
               </p>
             </section>
 
