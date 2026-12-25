@@ -42,6 +42,8 @@ export interface ConvState {
   unclear: number;
   badPincodes: number;
   reminded: boolean;
+  /** Bonus: an outbound voice call placed after an unanswered reminder. */
+  call?: "ringing" | "answered" | "missed";
   outcome: string | null;
   handoffReason: string | null;
 }
@@ -122,25 +124,28 @@ export function openingMessage(ship: ShipmentContext, cfg: BrandConfig, state: C
   return { key, text: render(key, state.language, baseVars(ship, cfg)) };
 }
 
-/** Called when the customer has been silent: one reminder, then hand to the ops desk. */
-export function onSilence(ship: ShipmentContext, cfg: BrandConfig, state: ConvState): StepResult {
+/**
+ * Called when the customer has been silent: one reminder, then (if voice calls are on)
+ * one phone call, then hand to the ops desk. Never more than that: "we don't spam".
+ */
+export function onSilence(ship: ShipmentContext, cfg: BrandConfig, state: ConvState, opts: { voice?: boolean } = {}): StepResult {
   const s = structuredClone(state);
-  if (s.phase !== "open" && s.phase !== "confirming") return { state: s, reply: null, events: [], nlu: null, usage: null };
+  const result = (reply: StepResult["reply"], events: EngineEvent[]): StepResult => ({ state: s, reply, events, nlu: null, usage: null });
+  if (s.phase !== "open" && s.phase !== "confirming") return result(null, []);
   if (!s.reminded) {
     s.reminded = true;
-    return {
-      state: s,
-      reply: { text: render("reminder", s.language, baseVars(ship, cfg)), keys: ["reminder"] },
-      events: [{ type: "reminder_sent" }],
-      nlu: null,
-      usage: null,
-    };
+    return result({ text: render("reminder", s.language, baseVars(ship, cfg)), keys: ["reminder"] }, [{ type: "reminder_sent" }]);
   }
+  if (opts.voice && !s.call) {
+    s.call = "ringing";
+    return result(null, [{ type: "voice_call_placed" }]);
+  }
+  if (s.call === "ringing") s.call = "missed";
   s.phase = "handoff";
   s.outcome = "no_reply";
   s.handoffReason = "no_reply";
   s.pending = [];
-  return { state: s, reply: null, events: [{ type: "handoff", detail: { reason: "no_reply" } }], nlu: null, usage: null };
+  return result(null, [{ type: "handoff", detail: { reason: "no_reply" } }]);
 }
 
 const hasAddress = (a: AddressParts | null): a is AddressParts => Boolean(a && (a.line1 || a.landmark || a.city || a.pincode));
@@ -161,6 +166,7 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
   });
 
   if (s.phase === "opted_out" || !text.trim()) return finish(null, null);
+  if (s.call === "ringing") s.call = "answered"; // any reply, typed or spoken, ends the ringing
 
   const { nlu, usage } = await deps.understand(
     text,

@@ -190,6 +190,18 @@ export async function opsAction(conversationId: string, user: string, action: Ac
   }
 }
 
+/** Ring the customer now (used from the console to try the voice channel without waiting). */
+export async function placeCall(conversationId: string, user: string): Promise<boolean> {
+  const conv = await store.lockConversation(conversationId, 10_000);
+  if (!conv) return false;
+  if (conv.state.phase === "opted_out") { await store.unlockConversation(conv.id); return false; }
+  const state: ConvState = { ...conv.state, call: "ringing" };
+  await store.addMessage(conv.id, "system", "Voice call from Dellivery", null, "voice");
+  await store.addEvents(conv, [{ type: "voice_call_placed", detail: { by: user } }], user);
+  await store.saveConversation(conv, state);
+  return true;
+}
+
 export async function opsClose(conversationId: string, user: string, note: string): Promise<boolean> {
   const conv = await store.lockConversation(conversationId, 10_000);
   if (!conv) return false;
@@ -210,7 +222,9 @@ export async function processNudges(limit = 150): Promise<number> {
       const shipment = await store.getShipment(conv.shipment_id);
       if (!shipment) { await store.unlockConversation(id); continue; }
       const cfg = await store.getBrandConfig(shipment.brand);
-      await persist(conv, onSilence(shipmentContext(shipment), cfg, conv.state), []);
+      const result = onSilence(shipmentContext(shipment), cfg, conv.state, { voice: config.voiceCallsEnabled });
+      if (result.events.some((e) => e.type === "voice_call_placed")) await store.addMessage(conv.id, "system", "Voice call from Dellivery", null, "voice");
+      await persist(conv, result, []);
       done++;
     } catch (error) {
       await store.unlockConversation(id);

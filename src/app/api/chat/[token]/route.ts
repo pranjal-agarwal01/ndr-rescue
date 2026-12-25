@@ -8,7 +8,7 @@ import { getConversationByToken, getShipment, listMessages } from "@/lib/store";
 export const maxDuration = 120;
 
 function view(messages: Awaited<ReturnType<typeof listMessages>>) {
-  return messages.map((m) => ({ id: String(m.id), from: m.sender === "customer" ? "me" : m.sender === "ops" ? "team" : "agent", text: m.text, at: m.created_at }));
+  return messages.map((m) => ({ id: String(m.id), from: m.sender === "customer" ? "me" : m.sender === "ops" ? "team" : m.sender === "system" ? "system" : "agent", text: m.text, at: m.created_at }));
 }
 
 export async function GET(request: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -23,6 +23,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ toke
     language: conv.language,
     closed: conv.status === "opted_out",
     human: conv.mode === "human",
+    ringing: conv.state.call === "ringing",
     messages: view(messages),
   });
 }

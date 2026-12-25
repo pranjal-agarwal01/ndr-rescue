@@ -91,21 +91,17 @@ export function maskForLlm(text: string, known: { name?: string; today: string }
 
   let out = protectDatesAndTimes(normalizeDigits(text), known.today, map);
 
-  // Hide our own tokens from the digit pass below, then put them back.
-  const kept: string[] = [];
-  out = out.replace(/\[(?:DATE|TIME):[^\]]+\]/g, (t) => `\u0000${kept.push(t) - 1}\u0000`);
-
-  out = out.replace(/[\w.+-]+@[\w-]+\.[\w.-]+/g, (m) => token("EMAIL", m));
+  // One pass, most specific pattern first, so a token we just wrote is never re-scanned:
+  //   1. date/time tokens (kept as they are)   2. emails   3. phone numbers
+  //   4. every other number. Its token keeps the digit count (D6 = six digits) so the
+  //      model can tell a pincode-shaped number from a house number without seeing either.
+  const SENSITIVE = /(\[(?:DATE|TIME):[^\]]+\])|([\w.+-]+@[\w-]+\.[\w.-]+)|((?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d))|(\d+)/g;
+  out = out.replace(SENSITIVE, (m, kept?: string, email?: string, phone?: string) =>
+    kept ? kept : email ? token("EMAIL", m) : phone ? token("PHONE", m) : token(`D${m.length}`, m),
+  );
   for (const part of (known.name ?? "").split(/\s+/).filter((p) => p.length >= 3)) {
-    out = out.replace(new RegExp(`(?<![\\p{L}])${escapeRegExp(part)}(?![\\p{L}])`, "giu"), () => "[NAME]");
+    out = out.replace(new RegExp(`(?<![\\p{L}_\\[])${escapeRegExp(part)}(?![\\p{L}_])`, "giu"), () => "[NAME]");
   }
-  // Phone numbers: 10 digits, optional +91/0 prefix, optional spaces or dashes inside.
-  out = out.replace(/(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g, (m) => token("PHONE", m));
-  // Every other number. The token keeps the digit count (D6 = six digits) so the model
-  // can tell a pincode-shaped number from a house number without seeing either.
-  out = out.replace(/\d+/g, (m) => token(`D${m.length}`, m));
-
-  out = out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => kept[Number(i)]);
   return { masked: out, map };
 }
 

@@ -118,7 +118,8 @@ export function statusOf(state: ConvState): ConvStatus {
 
 function nudgeAt(state: ConvState, mode: string): Date | null {
   if (mode !== "agent" || (state.phase !== "open" && state.phase !== "confirming")) return null;
-  const minutes = state.reminded ? config.handoffAfterMinutes : config.reminderAfterMinutes;
+  // First silence -> reminder. After that -> voice call or hand-off. A ringing call is given 15 minutes.
+  const minutes = state.call === "ringing" ? 15 : state.reminded ? config.handoffAfterMinutes : config.reminderAfterMinutes;
   return new Date(Date.now() + minutes * 60_000);
 }
 
