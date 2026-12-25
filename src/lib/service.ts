@@ -9,7 +9,7 @@ import { understand } from "./nlu";
 import * as store from "./store";
 import type { Conversation, Shipment, Tenant } from "./store";
 import { TmsClient, TmsError } from "./tms/client";
-import type { Action, NdrEvent, ShipmentContext } from "./types";
+import type { Action, BrandConfig, NdrEvent, ShipmentContext } from "./types";
 import { executeAction } from "./writeback";
 
 export function tmsFor(tenant: Tenant): TmsClient {
@@ -37,9 +37,13 @@ export function shipmentContext(s: Shipment): ShipmentContext {
 }
 
 // ---------- starting conversations ----------
-export async function startConversation(tenant: Tenant, ndr: NdrEvent, source: "poll" | "webhook" | "eval" | "demo"): Promise<{ conversation: Conversation; messages: string[] } | null> {
+export async function startConversation(
+  tenant: Tenant, ndr: NdrEvent, source: "poll" | "webhook" | "eval" | "demo",
+  brandConfigs: Map<string, BrandConfig> = new Map(), // lets the poller look each brand up once per run
+): Promise<{ conversation: Conversation; messages: string[] } | null> {
   const shipment = await store.upsertShipment(tenant.id, ndr);
-  const cfg = await store.getBrandConfig(shipment.brand);
+  const cfg = brandConfigs.get(shipment.brand) ?? (await store.getBrandConfig(shipment.brand));
+  brandConfigs.set(shipment.brand, cfg);
   const ship = shipmentContext(shipment);
   const state = initialState(ship, cfg, shipment.preferred_language);
 
@@ -246,10 +250,14 @@ export async function pollNdrFeed(maxPages = 3): Promise<{ pages: number; starte
   let page: number | null = await store.getSyncPage(tenant.id);
   let pages = 0;
   let started = 0;
+  const brandConfigs = new Map<string, BrandConfig>();
   while (page && pages < maxPages) {
     const result = await tms.listNdr({ status: "open", page });
+    // Most NDRs on a page are already known after the first sync: skip them with one query.
+    const known = await store.awbsWithConversation(tenant.id, result.data.map((n) => n.awb));
     for (const ndr of result.data) {
-      if (await startConversation(tenant, ndr, "poll")) started++;
+      if (known.has(ndr.awb)) continue;
+      if (await startConversation(tenant, ndr, "poll", brandConfigs)) started++;
     }
     pages++;
     page = result.next_page;

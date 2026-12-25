@@ -34,7 +34,10 @@ export async function upsertTenant(apiKey: string, name: string, kind: Tenant["k
   const hash = sha256(apiKey);
   const [row] = await sql()<Tenant[]>`
     insert into tenants (name, kind, key_hash, key_cipher) values (${name}, ${kind}, ${hash}, ${encrypt(apiKey)})
-    on conflict (key_hash) do update set name = tenants.name
+    on conflict (key_hash) do update set
+      -- our own key may first have been seen through the eval hook; promote it, never demote
+      kind = case when excluded.kind = 'primary' then 'primary' else tenants.kind end,
+      name = case when excluded.kind = 'primary' then excluded.name else tenants.name end
     returning id, name, kind, key_hash, key_cipher`;
   return row;
 }
@@ -124,34 +127,48 @@ function nudgeAt(state: ConvState, mode: string): Date | null {
 }
 
 /**
- * Create a conversation and its first message in one transaction.
- * Returns null when an automatic conversation already exists for the shipment.
+ * Create a conversation, its first message and its first timeline events in ONE
+ * statement (data-modifying CTEs), so it is atomic and costs a single round trip.
+ * Returns null when a pilot conversation already exists for the shipment.
  */
 export async function createConversation(input: {
   tenantId: string; shipment: Shipment; source: string; state: ConvState;
   opening: { text: string; key: string } | null;
 }): Promise<Conversation | null> {
   const { tenantId, shipment, source, state, opening } = input;
-  return sql().begin(async (tx) => {
-    const [conv] = await tx<Conversation[]>`
+  const s = sql();
+  const received = { reason_code: shipment.reason_code, courier_remark: shipment.courier_remark, attempt_no: shipment.attempt_no, source };
+  const started = { language: state.language, template: opening?.key ?? null };
+  const [conv] = await s<Conversation[]>`
+    with conv as (
       insert into conversations (tenant_id, shipment_id, awb, source, status, language, state, outcome, chat_token, last_agent_at, nudge_at)
-      values (${tenantId}, ${shipment.id}, ${shipment.awb}, ${source}, ${statusOf(state)}, ${state.language}, ${tx.json(state as never)},
+      values (${tenantId}, ${shipment.id}, ${shipment.awb}, ${source}, ${statusOf(state)}, ${state.language}, ${s.json(state as never)},
         ${state.outcome}, ${randomToken()}, ${opening ? new Date() : null}, ${opening ? nudgeAt(state, "agent") : null})
       on conflict do nothing
-      returning *`;
-    if (!conv) return null;
-    await tx`
+      returning *
+    ), first_message as (
+      insert into messages (conversation_id, sender, text, template_keys)
+      select id, 'agent', ${opening?.text ?? ""}, ${opening ? [opening.key] : []}::text[] from conv where ${opening !== null}
+    ), first_events as (
       insert into events (tenant_id, shipment_id, conversation_id, awb, type, actor, detail)
-      values (${tenantId}, ${shipment.id}, ${conv.id}, ${shipment.awb}, 'ndr_received', 'tms',
-        ${tx.json({ reason_code: shipment.reason_code, courier_remark: shipment.courier_remark, attempt_no: shipment.attempt_no, source })})`;
-    if (opening) {
-      await tx`insert into messages (conversation_id, sender, text, template_keys) values (${conv.id}, 'agent', ${opening.text}, ${[opening.key]}::text[])`;
-      await tx`
-        insert into events (tenant_id, shipment_id, conversation_id, awb, type, detail)
-        values (${tenantId}, ${shipment.id}, ${conv.id}, ${shipment.awb}, 'conversation_started', ${tx.json({ language: state.language, template: opening.key })})`;
-    }
-    return conv;
-  }) as Promise<Conversation | null>;
+      select conv.tenant_id, conv.shipment_id, conv.id, conv.awb, e.type, e.actor, e.detail
+      from conv cross join (values
+        (1, 'ndr_received', 'tms', ${s.json(received)}::jsonb),
+        (2, 'conversation_started', 'agent', ${s.json(started)}::jsonb)
+      ) as e (ord, type, actor, detail)
+      where e.ord = 1 or ${opening !== null}
+      order by e.ord
+    )
+    select * from conv`;
+  return conv ?? null;
+}
+
+/** Which of these AWBs already have a pilot conversation? One query for a whole page of NDRs. */
+export async function awbsWithConversation(tenantId: string, awbs: string[]): Promise<Set<string>> {
+  if (awbs.length === 0) return new Set();
+  const rows = await sql()<{ awb: string }[]>`
+    select awb from conversations where tenant_id = ${tenantId} and source <> 'eval' and awb = any(${awbs}::text[])`;
+  return new Set(rows.map((r) => r.awb));
 }
 
 export async function getConversation(id: string): Promise<Conversation | null> {
