@@ -42,6 +42,11 @@ export async function upsertTenant(apiKey: string, name: string, kind: Tenant["k
   return row;
 }
 
+/** A key the TMS rejected should leave nothing behind: drop its tenant if it owns no shipments. */
+export async function forgetUnusedTenant(id: string): Promise<void> {
+  await sql()`delete from tenants t where t.id = ${id} and t.kind = 'eval' and not exists (select 1 from shipments s where s.tenant_id = t.id)`;
+}
+
 let primary: Tenant | null = null;
 export async function primaryTenant(): Promise<Tenant> {
   primary ??= await upsertTenant(config.tmsApiKey, "Dellivery pilot", "primary");

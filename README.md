@@ -77,7 +77,7 @@ Each `tms_api_key` gets its own tenant and its own rate-limit budget. Conversati
 | Mode | Outcome accuracy | LLM cost per rescued shipment |
 |---|---|---|
 | Rules only (no LLM) | 300 / 300 | ₹0 |
-| GPT-4.1 mini + rules fallback | 300 / 300 | About ₹0.06 (275 model calls cost $0.11 to $0.12 in total across runs; 183 shipments rescued) |
+| GPT-4.1 mini + rules fallback | 300 / 300 | About ₹0.06 (275 model calls cost $0.11 to $0.13 in total across runs; 183 shipments rescued) |
 
 Read these with care: the rule parser was tuned on these same 300 conversations and the model's instructions were written with them in view, so both scores are in-sample. The hidden conversations are the reason the LLM is the primary path. Full results, including every failure, are in `eval/results-*.json`.
 
@@ -121,6 +121,7 @@ npm run typecheck
 npm run eval -- --mode rules          # eval harness without the LLM
 npm run eval                          # eval harness with the model (needs the AZURE_OPENAI_* variables)
 npm run simulate -- --limit 100       # scripted customers against pilot conversations
+npm run audit -- 60                   # reconcile: compare our outbox with the TMS timeline for 60 random shipments
 ```
 
 ## How the agent decides (short version)

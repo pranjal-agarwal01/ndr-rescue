@@ -6,7 +6,7 @@ import { errorResponse, fail, json, readJson } from "@/lib/http";
 import { customerMessage } from "@/lib/service";
 import { getConversation } from "@/lib/store";
 
-export const maxDuration = 120;
+export const maxDuration = 300; // see the note in ../../route.ts: waits out the TMS rate limit
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   if (!config.evalHooksEnabled) return fail(404, "DISABLED", "Eval hooks are disabled on this deployment.");
