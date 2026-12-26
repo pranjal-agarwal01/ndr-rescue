@@ -173,6 +173,8 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
     { reasonCode: ship.reasonCode, awaiting: s.awaiting, today: istToday(deps.now), customerName: ship.customerName },
     s.language,
   );
+  // "Not Monday" names the day being turned down, not a day to book.
+  if (nlu.intent === "no") { nlu.day = null; nlu.slot = null; }
   events.push({ type: "understood", detail: { intent: nlu.intent, source: nlu.source, language: nlu.language } });
   if (nlu.language && cfg.languages.includes(nlu.language)) s.language = nlu.language;
 

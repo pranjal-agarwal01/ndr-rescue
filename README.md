@@ -116,7 +116,7 @@ It polls the TMS NDR feed, starts conversations for new failures, sends the sing
 Commands:
 
 ```bash
-npm test                              # 87 unit tests (no network, no database)
+npm test                              # 89 unit tests (no network, no database)
 npm run typecheck
 npm run eval -- --mode rules          # eval harness without the LLM
 npm run eval                          # eval harness with the model (needs the AZURE_OPENAI_* variables)
@@ -156,7 +156,7 @@ The rules allow any AI tool and ask for an honest account, so here it is.
 
 **Where its output was checked, and how**
 
-- 87 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
+- 89 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
 - The eval harness on the 300 sample conversations.
 - End-to-end runs against the live sandbox through the eval hooks, checking the TMS timeline for exactly one write.
 - A design audit, an accessibility review and browser checks at 1440, 1280, 768, 390 and 320 px.

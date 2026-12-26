@@ -333,3 +333,22 @@ describe("a return that was not confirmed", () => {
     expect(t.writes).toEqual([]);
   });
 });
+
+describe("turning a proposed day down", () => {
+  it("drops the proposal instead of repeating it", async () => {
+    const t = setup("CUSTOMER_NOT_REACHABLE");
+    await t.say("Saturday evening");
+    expect(t.state.phase).toBe("confirming");
+    // What the model returns for "no not Saturday, I am travelling": a no that names the day.
+    const r = await handleMessage(t.ship, t.cfg, t.state, "no not Saturday, I am travelling", {
+      now: THURSDAY_10AM,
+      understand: async () => ({ nlu: { language: "en", intent: "no", day: { weekday: 6 }, slot: null, address: null, questionTopic: null, source: "llm" }, usage: null }),
+      checkPincode: async () => ({ valid: true, serviceable: true }),
+      execute: async () => { throw new Error("nothing may be written"); },
+    });
+    expect(r.state.phase).toBe("open");
+    expect(r.state.pending).toEqual([]);
+    expect(r.state.draft).toEqual({});
+    expect(r.reply?.keys).toEqual(["declined"]);
+  });
+});

@@ -62,7 +62,8 @@ Fields:
   If a message both insults and gives a usable delivery request, choose the delivery intent.
   If a message gives an address and also a day or time, choose address and still fill day and slot.
 - day_offset: 0 for today (aaj, आज, இன்று), 1 for tomorrow (kal, कल, நாளை), 2 for the day after tomorrow (parso, परसों, நாளை மறுநாள்), 3 for three days from now, 7 for "next week" (agle hafte, अगले हफ्ते, அடுத்த வாரம்). "kal" always means tomorrow here. Words like "after Monday" or "Monday ke baad" do not name a day: leave day fields null and use intent want_delivery. Otherwise null.
-- weekday: if the customer names a weekday instead. Otherwise null.
+- weekday: if the customer names a weekday instead (somvar, सोमवार, திங்கள் = mon; mangalvar, मंगलवार, செவ்வாய் = tue; budhvar, बुधवार, புதன் = wed; guruvar, गुरुवार, வியாழன் = thu; shukravar, शुक्रवार, வெள்ளி = fri; shanivar, शनिवार, சனி = sat; ravivar, रविवार, ஞாயிறு = sun). Otherwise null.
+  If the customer turns one day or time down and names another ("Monday nahi, Tuesday subah", "सोमवार नहीं, मंगलवार सुबह"), the intent is reschedule and you return only the one they want. If they only turn one down ("not Monday", "evening nahi chalega"), the intent is no and the day fields are null.
 - date: the YYYY-MM-DD from a [DATE:...] token, if any. Otherwise null.
 - slot: morning (subah, सुबह, காலை, before 12:00), afternoon (dopahar, दोपहर, மதியம், 12:00 to 16:00), evening (shaam, raat, शाम, மாலை, night, 16:00 or later). A [TIME:...] token maps to a slot the same way. Otherwise null.
 - address_line1: house or flat number, building, street and area, copied from the message with its tokens, without the landmark, city or pincode. Leave out lead-in words like "my address is". Null if none given.

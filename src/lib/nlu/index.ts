@@ -3,7 +3,7 @@
 import { detectLanguage, hasHinglishWords } from "../language";
 import { llmConfigured, llmNlu, type LlmUsage } from "./llm";
 import { hasNegation, isOptOut, rulesNlu, yesNo } from "./rules";
-import type { Nlu, NluContext } from "./schema";
+import type { Awaiting, Nlu, NluContext } from "./schema";
 
 export interface UnderstandResult {
   nlu: Nlu;
@@ -23,18 +23,20 @@ export async function understand(text: string, ctx: NluContext, conversationLang
 
   const { nlu, usage } = await llmNlu(text, ctx, conversationLanguage);
   if (!nlu) return { nlu: rules, usage };
-  return { nlu: reconcile(text, nlu, rules), usage };
+  return { nlu: reconcile(text, nlu, rules, ctx.awaiting), usage };
 }
 
 /** Correct the model's form with the facts we can check without a model. */
-export function reconcile(text: string, nlu: Nlu, rules: Nlu): Nlu {
-  // A "yes" is what turns a proposal into a TMS write, so the model alone may not decide it.
-  // Seen on the live model: after "Shall we return it to the seller?", it read "no wait, I
-  // want it" as yes. The model's yes stands only if the message has no "no / not / wait" in
-  // it and the rule parser does not read it as something else; otherwise the rule parser's
-  // reading is used, which at worst makes the agent ask again.
-  if (nlu.intent === "yes" && (hasNegation(text) || (rules.intent !== "yes" && rules.intent !== "unclear"))) {
-    return rules;
+export function reconcile(text: string, nlu: Nlu, rules: Nlu, awaiting: Awaiting): Nlu {
+  // A "yes" to a confirmation is what turns a proposal into a TMS write, so the model alone
+  // may not decide it. Seen on the live model: after "Shall we return it to the seller?" it
+  // read "no wait, I want it" and "don't return it" as yes.
+  if (nlu.intent === "yes" && awaiting === "confirmation") {
+    // A reply with "no", "not" or "wait" in it never confirms. It turns the proposal down.
+    if (hasNegation(text)) return { language: nlu.language, intent: "no", day: null, slot: null, address: null, questionTopic: null, source: "rules" };
+    // If the rule parser reads the message as something else, use its reading. At worst the
+    // agent asks again; it never writes on a yes the two readers disagree about.
+    if (rules.intent !== "yes" && rules.intent !== "unclear") return rules;
   }
 
   // Script is a fact, so it overrides the model for Hindi and Tamil script.
