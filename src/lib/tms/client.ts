@@ -88,7 +88,7 @@ export class TmsClient {
 
   private async request<T>(method: "GET" | "POST", path: string, opts: { body?: unknown; idempotencyKey?: string } = {}): Promise<T> {
     const { fetchImpl, sleep, random, maxAttempts, timeoutMs, deadlineMs } = this.o;
-    const deadline = Date.now() + deadlineMs;
+    let deadline = Date.now() + deadlineMs;
     const headers: Record<string, string> = { authorization: `Bearer ${this.o.apiKey}`, accept: "application/json" };
     if (opts.body !== undefined) headers["content-type"] = "application/json";
     if (opts.idempotencyKey) headers["idempotency-key"] = opts.idempotencyKey;
@@ -99,7 +99,12 @@ export class TmsClient {
 
     while (true) {
       if (Date.now() >= deadline) throw new TmsError("DEADLINE", 0, `TMS did not answer in time (${lastProblem})`, failures > 0);
+      // Queueing behind our own rate limiter is not the TMS being slow, so it does not use up
+      // the deadline. Without this, a burst of conversations would wait a minute for a token
+      // and then give up on the first random 500 instead of retrying it.
+      const queuedAt = Date.now();
       await this.o.limiter.acquire(this.o.keyId);
+      deadline += Date.now() - queuedAt;
 
       const started = Date.now();
       const controller = new AbortController();

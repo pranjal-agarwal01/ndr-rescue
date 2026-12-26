@@ -118,7 +118,7 @@ It polls the TMS NDR feed, starts conversations for new failures, sends the sing
 Commands:
 
 ```bash
-npm test                              # 91 unit tests (no network, no database)
+npm test                              # 92 unit tests (no network, no database)
 npm run typecheck
 npm run eval -- --mode rules          # eval harness without the LLM
 npm run eval                          # eval harness with the model (needs the AZURE_OPENAI_* variables)
@@ -159,7 +159,7 @@ The rules allow any AI tool and ask for an honest account, so here it is.
 
 **Where its output was checked, and how**
 
-- 91 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
+- 92 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
 - The eval harness on the 300 sample conversations.
 - End-to-end runs against the live sandbox through the eval hooks, checking the TMS timeline for exactly one write.
 - A live scenario run on 26 Dec: about 60 awkward conversations (changes of mind, negated answers, bad and unserviceable pincodes, refund demands, a prompt injection, STOP in four languages, duplicate and simultaneous messages, 20 conversations at once) played through the deployed eval hooks, with each shipment read back from the TMS. It found bugs the 300 clean samples could not: a return written after "no wait, I want it", a slot changed and changed back being skipped as a duplicate, and timeline details stored in a form the console could not read. All are fixed, with tests that fail on the old code. The script is not in the repo because its expected dates were fixed to that day.

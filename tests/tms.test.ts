@@ -1,6 +1,6 @@
 // TMS client and write-back, tested against a small in-memory fake of the sandbox that
 // can throw 500s, rate limit, and lose the response to a write that succeeded.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryLimiter, TmsClient, TmsError, type TmsShipment } from "@/lib/tms/client";
 import { executeAction, idempotencyKey, MemoryWriteLog, reflects } from "@/lib/writeback";
 import type { Action } from "@/lib/types";
@@ -48,7 +48,7 @@ function fakeTms(plan: { failFirst?: number; rateLimitFirst?: number; loseRespon
     sleep: async (ms) => { sleeps.push(ms); },
     random: () => 0.5,
   });
-  return { client, calls, sleeps, shipment, loseNext: (n: number) => { loseResponses = n; } };
+  return { client, calls, sleeps, shipment, fetchImpl, loseNext: (n: number) => { loseResponses = n; } };
 }
 
 const REATTEMPT: Action = { type: "reattempt", date: "2026-12-26", slot: "evening" };
@@ -106,6 +106,25 @@ describe("rate limiter", () => {
     for (let i = 0; i < 120; i++) { await limiter.acquire("k"); sent.push(now); }
     const worstMinute = Math.max(...sent.map((start) => sent.filter((t) => t >= start && t < start + 60_000).length));
     expect(worstMinute).toBeLessThanOrEqual(30);
+  });
+});
+
+describe("TMS client under a burst", () => {
+  it("still retries a 500 after a long wait for its own rate limiter", async () => {
+    vi.useFakeTimers();
+    try {
+      const t = fakeTms({ failFirst: 2 });
+      // A limiter whose queue takes a minute each time, as when many conversations start together.
+      const client = new TmsClient({
+        baseUrl: "https://tms.test", apiKey: "k", keyId: "k1", fetchImpl: t.fetchImpl,
+        limiter: { acquire: async () => { vi.setSystemTime(Date.now() + 60_000); } },
+        sleep: async () => {}, random: () => 0.5,
+      });
+      await expect(client.getShipment("AWB1")).resolves.toMatchObject({ awb: "AWB1" });
+      expect(t.calls).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
