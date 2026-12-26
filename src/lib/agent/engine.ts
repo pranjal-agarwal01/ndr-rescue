@@ -206,6 +206,9 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
   const plan = async (): Promise<void> => {
     const d = s.draft;
     const actions: Action[] = [];
+    // The proposal is rebuilt from the draft every time. Dropping the old one first means a
+    // later "yes" can only ever confirm what the customer was just shown.
+    s.pending = [];
 
     if (d.rto) {
       if (!allowed("rto")) return handoff("rto_not_allowed");
@@ -331,7 +334,8 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
   if (nlu.intent === "opt_out") {
     const result = await deps.execute({ type: "opt_out" });
     if (result.ok) s.done.push({ type: "opt_out" });
-    // Even if the TMS call failed we stop messaging; the failed write is retried from the outbox.
+    // Even if the TMS call failed we stop messaging. The failed write stays in the outbox
+    // and shows on the desk's timeline; it is not retried automatically.
     events.push({ type: result.ok ? "write_ok" : "write_failed", detail: { action: "opt_out", code: result.ok ? undefined : result.code } });
     s.phase = "opted_out";
     s.outcome = "opt_out";
@@ -441,6 +445,8 @@ export async function handleMessage(ship: ShipmentContext, cfg: BrandConfig, sta
   } else if (nlu.intent === "no" && ship.reasonCode === "CUSTOMER_REFUSED" && draftEmpty) {
     s.draft = { rto: true }; // "Do you still want it?" -> "No"
   } else if ((nlu.intent === "yes" || nlu.intent === "want_delivery") && ship.reasonCode === "CUSTOMER_REFUSED" && draftEmpty) {
+    s.phase = "open";
+    s.pending = []; // if a return was waiting for a yes, it is off: they want the parcel
     s.awaiting = "day_and_slot"; // "Do you still want it?" -> "Yes": the only thing left to ask is when
     say("ask_day_slot");
     return finish(nlu, usage);

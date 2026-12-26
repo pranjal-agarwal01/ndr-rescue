@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { isOptOut, parseAddress, parseDay, rulesNlu, yesNo } from "@/lib/nlu/rules";
-import type { NluContext } from "@/lib/nlu/schema";
+import { hasNegation, isOptOut, parseAddress, parseDay, rulesNlu, yesNo } from "@/lib/nlu/rules";
+import { reconcile } from "@/lib/nlu";
+import type { Nlu, NluContext } from "@/lib/nlu/schema";
 
 const ctx: NluContext = { reasonCode: "CUSTOMER_NOT_REACHABLE", awaiting: "day_and_slot", today: "2026-12-24" };
 
@@ -77,5 +78,48 @@ describe("intents", () => {
   it("uses what the agent was waiting for", () => {
     expect(rulesNlu("411021", { ...ctx, awaiting: "pincode" }).address?.pincode).toBe("411021");
     expect(rulesNlu("Hanuman mandir", { ...ctx, awaiting: "landmark" }).address?.landmark).toBe("Hanuman mandir");
+  });
+});
+
+describe("reconciling the model's form with checkable facts", () => {
+  const form = (language: "en" | "hinglish" | "hi" | "ta"): Nlu => ({ language, intent: "reschedule", day: null, slot: null, address: null, questionTopic: null, source: "llm" });
+
+  it("answers Hindi typed in Roman letters in Hinglish, even if the model calls it Hindi", () => {
+    for (const text of ["kal subah bhej do", "us din cash nahi tha. Monday shaam ko aa jao, cash de dunga", "Address galat likha hai. Flat 302, Shanti Apartments, MG Road, near SBI ATM, pincode 400021"]) {
+      expect(reconcile(text, form("hi"), rulesNlu(text, ctx)).language).toBe("hinglish");
+    }
+  });
+
+  it("keeps a Hindi conversation in Hindi when the message is only a pincode or an address", () => {
+    for (const text of ["110051", "Flat 302, Shanti Apartments, MG Road"]) {
+      expect(reconcile(text, form("hi"), rulesNlu(text, ctx)).language).toBe("hi");
+    }
+  });
+
+  it("lets script decide for Devanagari and Tamil", () => {
+    expect(reconcile("कल सुबह भेज दीजिए", form("hinglish"), rulesNlu("कल सुबह भेज दीजिए", ctx)).language).toBe("hi");
+    expect(reconcile("நாளை காலை", form("en"), rulesNlu("நாளை காலை", ctx)).language).toBe("ta");
+  });
+});
+
+describe("a model's yes is not enough to write", () => {
+  const confirming: NluContext = { reasonCode: "CUSTOMER_REFUSED", awaiting: "confirmation", today: "2026-12-26" };
+  const modelSaysYes = (): Nlu => ({ language: "en", intent: "yes", day: null, slot: null, address: null, questionTopic: null, source: "llm" });
+
+  it("does not accept yes when the message says no, not or wait", () => {
+    for (const text of ["no wait, I want it", "nahi nahi, cancel mat karo", "नहीं रुको, मुझे चाहिए", "வேண்டாம், எனக்கு வேண்டும்", "don't do that", "wait"]) {
+      expect(hasNegation(text), text).toBe(true);
+      expect(reconcile(text, modelSaysYes(), rulesNlu(text, confirming)).intent, text).not.toBe("yes");
+    }
+  });
+
+  it("does not accept yes when the rule parser reads something else", () => {
+    expect(reconcile("I want it", modelSaysYes(), rulesNlu("I want it", confirming)).intent).toBe("want_delivery");
+  });
+
+  it("accepts the model's yes for agreement the word lists do not know", () => {
+    for (const text of ["that works", "ठीक है कर दीजिए", "சரி, செய்யுங்கள்"]) {
+      expect(reconcile(text, modelSaysYes(), rulesNlu(text, confirming)).intent, text).toBe("yes");
+    }
   });
 });

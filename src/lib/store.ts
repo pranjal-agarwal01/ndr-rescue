@@ -271,6 +271,13 @@ export async function savePincode(pincode: string, valid: boolean, serviceable: 
 // ---------- TMS write outbox ----------
 export function pgWriteLog(tenantId: string, conversationId: string | null): WriteLog {
   return {
+    async latest(awb, type) {
+      const [row] = await sql()<{ idempotency_key: string; payload: Action; response: TmsShipment | null }[]>`
+        select idempotency_key, payload, response from tms_writes
+        where tenant_id = ${tenantId} and awb = ${awb} and action = ${type} and status = 'succeeded'
+        order by updated_at desc, id desc limit 1`;
+      return row ? { key: row.idempotency_key, action: row.payload, response: row.response } : null;
+    },
     async begin(key: string, awb: string, action: Action): Promise<WriteRecord> {
       const [row] = await sql()<{ status: WriteRecord["status"]; response: TmsShipment | null; last_error: string | null }[]>`
         insert into tms_writes (tenant_id, conversation_id, awb, action, payload, idempotency_key, attempts)

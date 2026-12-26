@@ -154,8 +154,8 @@ A **tenant** is one TMS API key. Our own key is the pilot; every key passed to t
 
 **Never double-book a re-attempt (M2, M4).** Three layers, any one of which is enough on its own:
 
-1. The engine writes only after the customer says yes, and a resolved conversation ignores a second yes.
-2. The idempotency key is a hash of (tenant, AWB, action payload). The same action always gives the same key, in any process, on any retry. `tms_writes` has a unique index on it, so a write we already know succeeded is answered from our own table without calling the TMS.
+1. The engine writes only after the customer says yes, and a resolved conversation ignores a second yes. A yes that commits a write must come from the rule parser, or from the model with the rule parser not objecting: a message containing "no", "not" or "wait" is never a yes. (Found in testing: after "Shall we return it?", the model read "no wait, I want it" as yes.)
+2. The idempotency key is a hash of (tenant, AWB, action payload, key of the previous accepted write of that kind). A retry of the same write gives the same key in any process. A later change back to an earlier value ("evening", then "morning", then "evening" again) gives a new key, because it is a new change and must reach the TMS. If the customer confirms exactly what we last wrote, the outbox (`tms_writes`) says so, and we read the shipment from the TMS to check it still shows it before skipping the call.
 3. The key goes to the TMS as `Idempotency-Key`. I verified on the sandbox that the same key is applied once and a different key is applied again.
 
 When the TMS loses the response to a write that succeeded, the client retries with the same key. If every retry fails, `writeback.ts` reads the shipment back and checks whether the change is already there before reporting failure.

@@ -48,7 +48,7 @@ function fakeTms(plan: { failFirst?: number; rateLimitFirst?: number; loseRespon
     sleep: async (ms) => { sleeps.push(ms); },
     random: () => 0.5,
   });
-  return { client, calls, sleeps, shipment };
+  return { client, calls, sleeps, shipment, loseNext: (n: number) => { loseResponses = n; } };
 }
 
 const REATTEMPT: Action = { type: "reattempt", date: "2026-12-26", slot: "evening" };
@@ -134,6 +134,50 @@ describe("idempotent write-back", () => {
     expect(t.calls.filter((c) => c.method === "POST")).toHaveLength(2); // retried...
     expect(new Set(t.calls.map((c) => c.key))).toEqual(new Set(["" + result.key])); // ...with the same key
     expect(bookings(t.shipment)).toBe(1); // ...and still one booking
+  });
+
+  it("writes again when the customer changes the slot and then changes it back", async () => {
+    const t = fakeTms();
+    const log = new MemoryWriteLog();
+    const morning: Action = { ...REATTEMPT, slot: "morning" };
+    const a = await executeAction(t.client, log, "t1", "AWB1", REATTEMPT);
+    const b = await executeAction(t.client, log, "t1", "AWB1", morning);
+    const c = await executeAction(t.client, log, "t1", "AWB1", REATTEMPT); // same content as the first write
+    expect(a.ok && b.ok && c.ok).toBe(true);
+    expect(c.deduped).toBeFalsy();
+    expect(c.key).not.toBe(a.key); // a new change needs a new key, or the TMS would ignore it
+    expect(t.shipment.next_attempt).toEqual({ date: "2026-12-26", slot: "evening" });
+    expect(bookings(t.shipment)).toBe(3);
+    // ...and confirming that last change once more is still a duplicate.
+    const d = await executeAction(t.client, log, "t1", "AWB1", REATTEMPT);
+    expect(d.deduped).toBe(true);
+    expect(bookings(t.shipment)).toBe(3);
+  });
+
+  it("writes again if the TMS no longer shows what the outbox says was written", async () => {
+    const t = fakeTms();
+    const log = new MemoryWriteLog();
+    const first = await executeAction(t.client, log, "t1", "AWB1", REATTEMPT);
+    t.shipment.next_attempt = null; // changed outside this app, e.g. by the desk in the TMS itself
+    const again = await executeAction(t.client, log, "t1", "AWB1", REATTEMPT);
+    expect(again.ok).toBe(true);
+    expect(again.deduped).toBeFalsy();
+    expect(again.key).not.toBe(first.key);
+    expect(t.shipment.next_attempt).toEqual({ date: "2026-12-26", slot: "evening" });
+  });
+
+  it("retries a changed slot with one key when its response is lost", async () => {
+    const t = fakeTms();
+    const log = new MemoryWriteLog();
+    await executeAction(t.client, log, "t1", "AWB1", REATTEMPT);
+    const before = t.calls.length;
+    t.loseNext(1);
+    const changed = await executeAction(t.client, log, "t1", "AWB1", { ...REATTEMPT, slot: "morning" });
+    expect(changed.ok).toBe(true);
+    const keys = t.calls.slice(before).filter((c) => c.method === "POST").map((c) => c.key);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+    expect(bookings(t.shipment)).toBe(2);
   });
 
   it("books once even if our process forgot the first attempt (fresh outbox, same key)", async () => {

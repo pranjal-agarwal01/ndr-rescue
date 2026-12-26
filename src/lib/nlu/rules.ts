@@ -56,6 +56,14 @@ export function yesNo(text: string): "yes" | "no" | null {
   return null;
 }
 
+/** Words that mean "no", "not" or "wait" in any of the four languages. */
+const NEGATION = /\b(no|nope|not|never|don'?t|do\s+not|wait|hold\s+on|nahi|nahin|nhi|mat|ruko|ruk)\b|नहीं|नही|मत|रुको|रुकिए|வேண்டாம்|வேணாம்|இல்லை|காத்திரு/i;
+
+/** Does the message contain a "no", a "not" or a "wait"? Such a message is never a plain yes. */
+export function hasNegation(text: string): boolean {
+  return NEGATION.test(text);
+}
+
 // ---------- day and slot ----------
 const DAY_WORDS: [RegExp, number][] = [
   [/day\s*after\s*tomorrow|\bparso[nm]?\b|\bparsu\b|परसों|நாளை\s*மறுநாள்|நாளன்னைக்கு|naalai\s*marunaal/iu, 2],

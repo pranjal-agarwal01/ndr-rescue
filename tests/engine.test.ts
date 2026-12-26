@@ -310,3 +310,26 @@ describe("edge cases found by reading transcripts", () => {
     expect((await t.say("who is this?")).reply?.keys).toEqual(["answer_identity", "ask_day_slot"]);
   });
 });
+
+describe("a return that was not confirmed", () => {
+  it("is not written when the customer says they want the parcel after all", async () => {
+    const t = setup("CUSTOMER_REFUSED");
+    await t.say("cancel it");
+    expect(t.state.phase).toBe("confirming");
+    await t.say("I want it"); // not a yes to the return
+    expect(t.state.pending).toEqual([]);
+    await t.say("yes"); // must not confirm the return that was on the table before
+    expect(t.writes).toEqual([]);
+    await t.say("tomorrow morning");
+    await t.say("yes");
+    expect(t.writes.map((w) => w.type)).toEqual(["reattempt"]);
+  });
+
+  it("is not written when the customer answers no", async () => {
+    const t = setup("CUSTOMER_REFUSED");
+    await t.say("return it");
+    await t.say("no");
+    await t.say("yes");
+    expect(t.writes).toEqual([]);
+  });
+});

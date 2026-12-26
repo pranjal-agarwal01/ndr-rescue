@@ -41,6 +41,11 @@ export function detectLanguage(text: string): Lang | null {
   return "en";
 }
 
+/** Does a Roman-letter message contain at least one clearly Hindi word ("kal", "bhej", "hai")? */
+export function hasHinglishWords(text: string): boolean {
+  return (text.toLowerCase().match(/[a-z]+/g) ?? []).some((w) => HINGLISH_WORDS.has(w));
+}
+
 /** Convert Devanagari and Tamil digits to ASCII so pincodes written in either script work. */
 export function normalizeDigits(text: string): string {
   return text.replace(/[\u0966-\u096F\u0BE6-\u0BEF]/g, (ch) => {

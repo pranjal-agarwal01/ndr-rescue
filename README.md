@@ -77,7 +77,7 @@ Each `tms_api_key` gets its own tenant and its own rate-limit budget. Conversati
 | Mode | Outcome accuracy | LLM cost per rescued shipment |
 |---|---|---|
 | Rules only (no LLM) | 300 / 300 | ₹0 |
-| GPT-4.1 mini + rules fallback | 300 / 300 | ₹0.05 (275 model calls cost $0.11 in total; 183 shipments rescued) |
+| GPT-4.1 mini + rules fallback | 300 / 300 | About ₹0.06 (275 model calls cost $0.11 to $0.12 in total across runs; 183 shipments rescued) |
 
 Read these with care: the rule parser was tuned on these same 300 conversations and the model's instructions were written with them in view, so both scores are in-sample. The hidden conversations are the reason the LLM is the primary path. Full results, including every failure, are in `eval/results-*.json`.
 
@@ -116,7 +116,7 @@ It polls the TMS NDR feed, starts conversations for new failures, sends the sing
 Commands:
 
 ```bash
-npm test                              # 76 unit tests (no network, no database)
+npm test                              # 87 unit tests (no network, no database)
 npm run typecheck
 npm run eval -- --mode rules          # eval harness without the LLM
 npm run eval                          # eval harness with the model (needs the AZURE_OPENAI_* variables)
@@ -128,7 +128,7 @@ npm run simulate -- --limit 100       # scripted customers against pilot convers
 1. **Understand.** A customer message becomes a small form: intent, day, slot, address parts. STOP and plain yes/no are decided by rules. Everything else goes to GPT-4.1 mini (a deployment on Azure AI Foundry) with PII masked, with a rule parser as the fallback.
 2. **Decide.** A state machine validates the form (date window, Sunday rule, pincode check) and either asks for what is missing or reads the action back to the customer.
 3. **Confirm.** Nothing is written until the customer says yes.
-4. **Write once.** The action goes to the TMS with a deterministic idempotency key and is recorded in an outbox.
+4. **Write once.** The action goes to the TMS with a deterministic idempotency key and is recorded in an outbox. A retry reuses the key; a genuine later change gets a new one.
 5. **Say what happened.** The reply comes from a fixed template in the customer's language. If the write could not be confirmed, the customer is told so and the desk takes over.
 
 More detail, diagrams and the trade-offs are in [ARCHITECTURE.md](ARCHITECTURE.md).
@@ -156,7 +156,7 @@ The rules allow any AI tool and ask for an honest account, so here it is.
 
 **Where its output was checked, and how**
 
-- 76 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
+- 87 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
 - The eval harness on the 300 sample conversations.
 - End-to-end runs against the live sandbox through the eval hooks, checking the TMS timeline for exactly one write.
 - A design audit, an accessibility review and browser checks at 1440, 1280, 768, 390 and 320 px.
