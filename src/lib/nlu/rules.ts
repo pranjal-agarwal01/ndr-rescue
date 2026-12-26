@@ -57,7 +57,7 @@ export function yesNo(text: string): "yes" | "no" | null {
 }
 
 /** Words that mean "no", "not" or "wait" in any of the four languages. */
-const NEGATION = /\b(no|nope|not|never|don'?t|do\s+not|wait|hold\s+on|nahi|nahin|nhi|mat|ruko|ruk)\b|नहीं|नही|मत|रुको|रुकिए|வேண்டாம்|வேணாம்|இல்லை|காத்திரு/i;
+const NEGATION = /\b(no|nope|not|never|cannot|cant|wont|dont|wait|hold\s+on|nahi|nahin|nhi|mat|ruko|ruk)\b|\b\w+n['’]t\b|नहीं|नही|मत|रुको|रुकिए|வேண்டாம்|வேணாம்|இல்லை|காத்திரு/i;
 
 /** Does the message contain a "no", a "not" or a "wait"? Such a message is never a plain yes. */
 export function hasNegation(text: string): boolean {

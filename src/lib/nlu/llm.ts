@@ -61,6 +61,7 @@ Fields:
   - unclear: you cannot tell.
   If a message both insults and gives a usable delivery request, choose the delivery intent.
   If a message gives an address and also a day or time, choose address and still fill day and slot.
+  If a message says they will pay online (or asks for a payment link) and also gives a day, a time or an address, choose prepaid and still fill those fields.
 - day_offset: 0 for today (aaj, आज, இன்று), 1 for tomorrow (kal, कल, நாளை), 2 for the day after tomorrow (parso, परसों, நாளை மறுநாள்), 3 for three days from now, 7 for "next week" (agle hafte, अगले हफ्ते, அடுத்த வாரம்). "kal" always means tomorrow here. Words like "after Monday" or "Monday ke baad" do not name a day: leave day fields null and use intent want_delivery. Otherwise null.
 - weekday: if the customer names a weekday instead (somvar, सोमवार, திங்கள் = mon; mangalvar, मंगलवार, செவ்வாய் = tue; budhvar, बुधवार, புதன் = wed; guruvar, गुरुवार, வியாழன் = thu; shukravar, शुक्रवार, வெள்ளி = fri; shanivar, शनिवार, சனி = sat; ravivar, रविवार, ஞாயிறு = sun). Otherwise null.
   If the customer turns one day or time down and names another ("Monday nahi, Tuesday subah", "सोमवार नहीं, मंगलवार सुबह"), the intent is reschedule and you return only the one they want. If they only turn one down ("not Monday", "evening nahi chalega"), the intent is no and the day fields are null.
@@ -82,6 +83,7 @@ Examples (context shortened):
 - "Ghar ka number missing tha. House [D2_1], [D1_2]nd Cross, Kamaraj Nagar, landmark Hanuman temple, pin [D5_3]" -> intent address, address_line1 "House [D2_1], [D1_2]nd Cross, Kamaraj Nagar", address_landmark "Hanuman temple", address_pincode "[D5_3]"
 - "Sorry, [D6_1] hai" (agent is waiting for: pincode) -> intent address, address_pincode "[D6_1]"
 - "UPI link bhej do, abhi pay karta hoon" -> language hinglish, intent prepaid
+- "I'll pay online, send the link and deliver on Tuesday afternoon" -> language en, intent prepaid, weekday tue, slot afternoon
 - "நான் இதை ஆர்டர் செய்யவில்லை. ரத்து செய்யுங்கள்." -> language ta, intent refuse
 - "Discount do toh le lunga" -> language hinglish, intent promise_request
 - "Pagal ho kya, baar baar message kyun" -> language hinglish, intent abuse

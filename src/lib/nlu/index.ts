@@ -47,6 +47,11 @@ export function reconcile(text: string, nlu: Nlu, rules: Nlu, awaiting: Awaiting
   // with no Hindi words (a bare pincode, an address) leaves the language as the model set it.
   else if (nlu.language === "hi" && hasHinglishWords(text)) nlu.language = "hinglish";
 
+  // The form has one intent, and "pay online" must not be lost when the customer also names
+  // a day or an address. The rule parser spots payment words reliably; the engine still books
+  // the day or address from the same form, and reads everything back before writing.
+  if (rules.intent === "prepaid" && ["reschedule", "address", "want_delivery"].includes(nlu.intent) && !hasNegation(text)) nlu.intent = "prepaid";
+
   if (nlu.address) {
     // The model may tidy an address; if its line1 is not literally in the message,
     // prefer the rule parser's version, which only ever copies text.

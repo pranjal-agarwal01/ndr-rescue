@@ -127,3 +127,21 @@ describe("a model's yes is not enough to write", () => {
     expect(read("yes, don't return it", "choice")).toBe("yes");
   });
 });
+
+describe("paying online together with another request", () => {
+  it("keeps the pay-online request when the model only reports the day", () => {
+    const text = "I'll pay online. Send the link and deliver on Tuesday afternoon";
+    const c: NluContext = { reasonCode: "COD_NOT_READY", awaiting: "choice", today: "2026-12-26" };
+    const model: Nlu = { language: "en", intent: "reschedule", day: { weekday: 2 }, slot: "afternoon", address: null, questionTopic: null, source: "llm" };
+    const out = reconcile(text, model, rulesNlu(text, c), "choice");
+    expect(out.intent).toBe("prepaid");
+    expect(out.slot).toBe("afternoon");
+  });
+
+  it("does not add it when the customer says they cannot pay online", () => {
+    const text = "I can't pay online, bring it Tuesday afternoon and I will pay cash";
+    const c: NluContext = { reasonCode: "COD_NOT_READY", awaiting: "choice", today: "2026-12-26" };
+    const model: Nlu = { language: "en", intent: "reschedule", day: { weekday: 2 }, slot: "afternoon", address: null, questionTopic: null, source: "llm" };
+    expect(reconcile(text, model, rulesNlu(text, c), "choice").intent).toBe("reschedule");
+  });
+});

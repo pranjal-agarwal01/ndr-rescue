@@ -249,7 +249,9 @@ export async function addEvents(conv: Pick<Conversation, "id" | "tenant_id" | "s
   if (events.length === 0) return;
   const rows = events.map((e) => ({
     tenant_id: conv.tenant_id, shipment_id: conv.shipment_id, conversation_id: conv.id, awb: conv.awb,
-    type: e.type, actor, detail: JSON.stringify(e.detail ?? {}),
+    // sql().json marks the value as JSON. A plain JSON.stringify here would be encoded a
+    // second time by the driver and stored as a string instead of an object.
+    type: e.type, actor, detail: sql().json((e.detail ?? {}) as never),
   }));
   await sql()`insert into events ${sql()(rows, "tenant_id", "shipment_id", "conversation_id", "awb", "type", "actor", "detail")}`;
 }

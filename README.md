@@ -69,6 +69,8 @@ Each `tms_api_key` gets its own tenant and its own rate-limit budget. Conversati
 - Hindi and Tamil templates were written with AI help and have not been reviewed by a native speaker. That review is needed before real customers see them.
 - Same-day slot cut-off times (10:00, 14:00, 18:00) are my assumption, to be confirmed with ops.
 - A failed opt-out or write-back is shown in the timeline and handed to the desk; it is not retried automatically yet.
+- The agent wants a plain yes before it writes. "Yes, Monday evening is fine" is read back once more instead of being taken as the confirmation. This is deliberate: a wrong write costs more than an extra message.
+- Under a burst, replies queue behind the TMS limit of 30 requests a minute per key, so 20 conversations started together take a few minutes rather than failing.
 
 ## Eval results (G1)
 
@@ -116,7 +118,7 @@ It polls the TMS NDR feed, starts conversations for new failures, sends the sing
 Commands:
 
 ```bash
-npm test                              # 89 unit tests (no network, no database)
+npm test                              # 91 unit tests (no network, no database)
 npm run typecheck
 npm run eval -- --mode rules          # eval harness without the LLM
 npm run eval                          # eval harness with the model (needs the AZURE_OPENAI_* variables)
@@ -157,9 +159,11 @@ The rules allow any AI tool and ask for an honest account, so here it is.
 
 **Where its output was checked, and how**
 
-- 89 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
+- 91 unit tests, written alongside the code. They caught a real bug: the PII masker was re-masking its own tokens.
 - The eval harness on the 300 sample conversations.
 - End-to-end runs against the live sandbox through the eval hooks, checking the TMS timeline for exactly one write.
+- A live scenario run on 26 Dec: about 60 awkward conversations (changes of mind, negated answers, bad and unserviceable pincodes, refund demands, a prompt injection, STOP in four languages, duplicate and simultaneous messages, 20 conversations at once) played through the deployed eval hooks, with each shipment read back from the TMS. It found bugs the 300 clean samples could not: a return written after "no wait, I want it", a slot changed and changed back being skipped as a duplicate, and timeline details stored in a form the console could not read. All are fixed, with tests that fail on the old code. The script is not in the repo because its expected dates were fixed to that day.
+- `npm run audit`: a reconciliation of our outbox against the TMS timeline. On 73 sampled shipments every accepted write appeared in the TMS exactly once.
 - A design audit, an accessibility review and browser checks at 1440, 1280, 768, 390 and 320 px.
 - A production hang was traced to the database pooler (pipelined queries on Supabase's transaction pooler) by reading the driver's own documentation, then fixed and documented in `src/lib/db.ts`.
 

@@ -1,5 +1,5 @@
 {
-  "ranAt": "2026-12-26T13:40:25.206Z",
+  "ranAt": "2026-12-26T13:58:48.554Z",
   "usdInr": 88,
   "mode": "llm",
   "total": 300,
@@ -62,8 +62,8 @@
     }
   },
   "llmCalls": 275,
-  "costUsd": 0.1295972,
+  "costUsd": 0.13039240000000013,
   "rescued": 183,
-  "costInrPerRescued": 0.062319965027322406,
+  "costInrPerRescued": 0.06270235628415308,
   "failures": []
 }
