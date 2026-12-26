@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 import { api } from "@/lib/client";
 import { REASONS } from "@/lib/labels";
 
-interface Started { conversation_id: string; chat_token: string; awb: string }
+interface Started { conversation_id: string; chat_token: string; awb: string; ringing?: boolean }
 
 export function TestChat() {
   const [started, setStarted] = useState<Started[]>([]);
@@ -23,6 +23,17 @@ export function TestChat() {
       setError(e instanceof Error ? e.message : "Could not start the test.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Bonus: ring the customer's chat now, instead of waiting for an unanswered reminder. */
+  async function ring(id: string) {
+    setError("");
+    try {
+      await api(`/api/ops/conversations/${id}`, { body: { op: "call" } });
+      setStarted((list) => list.map((s) => (s.conversation_id === id ? { ...s, ringing: true } : s)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not place the call.");
     }
   }
 
@@ -47,9 +58,13 @@ export function TestChat() {
           {error ? <p className="error" role="alert">{error}</p> : null}
         </form>
         {started.map((s) => (
-          <p key={s.conversation_id} className="notice">
-            Started <span className="num">{s.awb}</span>. <a href={`/c/${s.chat_token}`} target="_blank" rel="noreferrer">Open the customer chat</a>, then watch it in the <a href="/ops">queue</a>.
-          </p>
+          <div key={s.conversation_id} className="notice">
+            <p>Started <span className="num">{s.awb}</span>. <a href={`/c/${s.chat_token}`} target="_blank" rel="noreferrer">Open the customer chat</a>, then watch it in the <a href="/ops">queue</a>.</p>
+            <p className="small">
+              <button className="btn" onClick={() => ring(s.conversation_id)} disabled={s.ringing}>{s.ringing ? "Ringing the customer’s chat" : "Ring this customer (voice call)"}</button>{" "}
+              {s.ringing ? "Go to the customer chat and press Answer. In Chrome you can speak; in other browsers, type and the agent reads its reply aloud." : "The agent calls customers who ignore its reminder. This rings the chat now so you can try it."}
+            </p>
+          </div>
         ))}
       </div>
     </main>

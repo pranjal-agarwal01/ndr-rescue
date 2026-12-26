@@ -27,7 +27,9 @@ export async function listConversations(f: ListFilters) {
       select c.id, c.awb, c.status, c.mode, c.language, c.outcome, c.handoff_reason, c.source, c.assigned_to,
         c.started_at, c.last_customer_at, c.last_agent_at,
         sh.brand, sh.reason_code, sh.customer_name, sh.address->>'city' as city,
-        last.text as last_text, last.sender as last_sender
+        last.text as last_text, last.sender as last_sender,
+        (select w.payload from tms_writes w where w.conversation_id = c.id and w.action = 'reattempt' and w.status = 'succeeded'
+          order by w.id desc limit 1) as reattempt
       from conversations c
       join shipments sh on sh.id = c.shipment_id
       left join lateral (select text, sender from messages m where m.conversation_id = c.id order by m.id desc limit 1) last on true

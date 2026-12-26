@@ -82,6 +82,8 @@ button, a, select, input, textarea, label { touch-action: manipulation; -webkit-
 .input:hover { border-color: var(--muted); }
 .error { color: var(--red); font-weight: 600; }
 .notice { padding: var(--s3) var(--s4); background: var(--tape-soft); border: 1px solid var(--tape-line); border-radius: var(--radius); }
+.notice p { margin: 0; }
+.notice p + p { margin-top: var(--s2); }
 
 /* ---------- status marks ---------- */
 .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; white-space: nowrap; }
@@ -152,9 +154,20 @@ button, a, select, input, textarea, label { touch-action: manipulation; -webkit-
 .bubble.ops { background: var(--tape-soft); border-color: var(--tape-line); }
 .bubble.customer { align-self: flex-end; background: var(--green-soft); border-color: var(--green-line); border-bottom-right-radius: 2px; }
 .composer { display: grid; grid-template-columns: 1fr auto; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--line); background: var(--surface); }
-.conv { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; height: 100%; }
+/* Header, optional "written to the TMS" strip, the scrolling thread, then the composer. */
+.conv { display: flex; flex-direction: column; min-height: 0; height: 100%; }
+.conv > .pane-body { flex: 1 1 auto; }
 .conv-head { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; justify-content: space-between; padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
 .conv-actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+/* What the agent or the desk wrote to the TMS, shown above the chat so the result is never hidden in a side panel. */
+.written { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.written li { display: flex; flex-wrap: wrap; gap: 2px var(--s2); align-items: baseline; padding: var(--s2) var(--s4); font-size: 14px; }
+.written li + li { border-top: 1px solid var(--line); }
+.written li.ok { background: var(--green-soft); }
+.written li.fail { background: var(--tape-soft); }
+.written li.fail strong { color: var(--red); }
+.written time { margin-left: auto; }
+.row-when { color: var(--green); font-weight: 600; }
 
 /* ---------- the shipping label (the one loud element) ---------- */
 .label { margin: var(--s4); border: 2px solid var(--ink); border-radius: var(--radius); background: var(--surface); }

@@ -182,6 +182,12 @@ export async function getConversationByToken(token: string): Promise<Conversatio
   return row ?? null;
 }
 
+/** The one pilot (non-eval) conversation for a shipment, if it has been started. */
+export async function getPilotConversation(tenantId: string, awb: string): Promise<Conversation | null> {
+  const [row] = await sql()<Conversation[]>`select * from conversations where tenant_id = ${tenantId} and awb = ${awb} and source <> 'eval'`;
+  return row ?? null;
+}
+
 /**
  * Take a short lease on a conversation so two messages are never processed at once.
  * Waits up to `waitMs` for the current holder to finish.

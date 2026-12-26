@@ -3,7 +3,7 @@
 import { currentUser } from "@/lib/auth";
 import { errorResponse, fail, json, readJson } from "@/lib/http";
 import { startConversation, tmsFor } from "@/lib/service";
-import { primaryTenant } from "@/lib/store";
+import { getPilotConversation, primaryTenant } from "@/lib/store";
 
 export const maxDuration = 60;
 const REASONS = ["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED", "COD_NOT_READY"];
@@ -18,8 +18,11 @@ export async function POST(request: Request) {
     const tenant = await primaryTenant();
     const ndr = await tmsFor(tenant).createSandboxNdr({ reason_code: reason, language, customer_name: name });
     const started = await startConversation(tenant, ndr, "demo");
-    if (!started) return fail(500, "INTERNAL", "Could not start the conversation.");
-    return json({ conversation_id: started.conversation.id, chat_token: started.conversation.chat_token, awb: ndr.awb });
+    // The TMS also announces the new NDR by webhook. If that got there first, the conversation
+    // already exists (a shipment has only one), so hand back that one.
+    const conversation = started?.conversation ?? (await getPilotConversation(tenant.id, ndr.awb));
+    if (!conversation) return fail(500, "INTERNAL", "Could not start the conversation.");
+    return json({ conversation_id: conversation.id, chat_token: conversation.chat_token, awb: ndr.awb });
   } catch (error) {
     return errorResponse("ops_test", error);
   }

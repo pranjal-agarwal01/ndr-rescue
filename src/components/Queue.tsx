@@ -3,7 +3,7 @@
 // the shipment "label" with its timeline and actions on the right.
 import { useEffect, useState } from "react";
 import { ago, usePoll } from "@/lib/client";
-import { LANGUAGES, REASONS, STATUSES, outcomeLabel } from "@/lib/labels";
+import { LANGUAGES, REASONS, STATUSES, attemptLabel, outcomeLabel, type WritePayload } from "@/lib/labels";
 import { ConversationPane } from "./ConversationPane";
 
 export interface Row {
@@ -11,6 +11,7 @@ export interface Row {
   handoff_reason: string | null; source: string; assigned_to: string | null; started_at: string;
   last_customer_at: string | null; last_agent_at: string | null; brand: string; reason_code: string;
   customer_name: string; city: string | null; last_text: string | null; last_sender: string | null;
+  reattempt: WritePayload; // the booked date and slot, if a re-attempt was written
 }
 interface ListResponse { rows: Row[]; counts: Record<string, number>; pageSize: number }
 
@@ -106,6 +107,7 @@ export function Queue() {
                 <span className="small">{r.brand}, {REASONS[r.reason_code] ?? r.reason_code}</span>
                 <span className={`status status-${r.status}`}>{r.outcome && r.status === "resolved" ? outcomeLabel(r.outcome) : STATUSES[r.status]}</span>
               </span>
+              {r.status === "resolved" && r.reattempt && r.outcome?.includes("reattempt") ? <span className="row-when small">Next attempt {attemptLabel(r.reattempt)}</span> : null}
               <span className="row-last">{r.last_sender === "customer" ? "Customer: " : ""}{r.last_text ?? ""}</span>
             </button>
           ))}

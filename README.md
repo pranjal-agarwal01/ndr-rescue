@@ -25,7 +25,7 @@ Built for the India AI Open, Round 2, Forward Deployed Engineer track (Build lev
    - `ஆன்லைனில் செலுத்தலாமா?` (Tamil, pay online)
    - `Discount do toh le lunga` (no promise is made)
    - `STOP`
-5. Back in the console, open **Queue** to see the conversation, its shipment label and timeline. Press **Take over** to write to the customer yourself, **Hand back to agent** to return it, or use **Change the delivery** to write to the TMS from the desk. **Compare with the TMS** reads the shipment live from the sandbox.
+5. Back in the console, open **Queue** to see the conversation, its shipment label and timeline. A strip above the chat shows what was written to the TMS (for a re-attempt, the booked date and slot), and **Sent to the TMS** lists each write with its idempotency key. Press **Take over** to write to the customer yourself, **Hand back to agent** to return it, or use **Change the delivery** to write to the TMS from the desk. **Compare with the TMS** reads the shipment live from the sandbox.
 6. **Numbers** shows contacted, replied, resolved, rescued %, median time to resolve and cost per rescue. **Brand rules** changes tone, allowed actions and languages per brand.
 
 All shipments and customers are sandbox test data. The pilot's 2,000 seeded shipments have no real customer behind them, so some of them were answered by scripted test customers (`npm run simulate`, which replays customer turns from the pilot pack through the normal pipeline). Reply and rescue rates on the live link therefore show that the system works end to end; they are not evidence about real customers.
@@ -60,7 +60,7 @@ Each `tms_api_key` gets its own tenant and its own rate-limit budget. Conversati
 | G2 | Per-brand config: tone, allowed actions, languages | Done | `/ops/brands`, `brand_config` table |
 | Bonus | Pincode serviceability check | Done | Checked against `GET /v1/pincodes/{pincode}` before an address is confirmed |
 | Bonus | Replies in Hindi and Tamil script | Done | All templates exist in English, Hinglish, Hindi and Tamil |
-| Bonus | Outbound voice call for customers who do not reply | Partly | Works in the web chat using the browser's speech synthesis and recognition (best in Chrome). It is not a real phone call: no telephony provider is connected. After an unanswered reminder the chat rings; **Place a voice call** in the console rings it at once. |
+| Bonus | Outbound voice call for customers who do not reply | Partly | Works in the web chat using the browser's speech synthesis and recognition (best in Chrome). It is not a real phone call: no telephony provider is connected. After an unanswered reminder the chat rings; **Call the customer** in the console, or **Ring this customer** on the test page, rings it at once; the customer presses **Answer** in the chat. |
 
 **Known limits**
 

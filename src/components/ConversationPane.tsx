@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, clock, dayLabel, usePoll } from "@/lib/client";
-import { EVENTS, HANDOFF_REASONS, LANGUAGES, REASONS, STATUSES, outcomeLabel } from "@/lib/labels";
+import { EVENTS, HANDOFF_REASONS, LANGUAGES, REASONS, STATUSES, attemptLabel, describeWrite, outcomeLabel, type WritePayload } from "@/lib/labels";
 
 interface Detail {
   conversation: {
@@ -13,11 +13,13 @@ interface Detail {
   };
   messages: { id: string; sender: string; text: string; channel: string; created_at: string }[];
   events: { id: string; type: string; actor: string; detail: Record<string, unknown>; created_at: string }[];
-  writes: { id: string; action: string; status: string; attempts: number; last_error: string | null; idempotency_key: string }[];
+  // The outbox rows for this conversation: exactly what was sent to the TMS, and whether it landed.
+  writes: { id: string; action: string; payload: WritePayload; status: string; attempts: number; last_error: string | null; idempotency_key: string; updated_at: string }[];
 }
 
 type Show = "list" | "conv" | "side";
 const SENDERS: Record<string, string> = { agent: "Agent", ops: "Desk", customer: "Customer", system: "System" };
+const WRITE_STATUS: Record<string, string> = { succeeded: "Written to the TMS", pending: "Being written to the TMS", rejected: "Rejected by the TMS", failed: "Not written to the TMS" };
 
 /** A barcode-like strip drawn from the AWB, so every label looks like its own parcel. */
 function barcode(awb: string): string {
@@ -40,7 +42,7 @@ function eventLine(e: Detail["events"][number]): { text: string; note: string; t
     const what = p.type === "reattempt" ? `re-attempt ${p.date} ${p.slot}` : p.type === "address_update" ? `address, pincode ${p.pincode}` : String(p.type ?? d.action).replace("_", " ");
     note = d.ok ? `${what}${d.deduped ? " (already written, not sent twice)" : ""}` : `${what} failed: ${d.code}`;
     tone = d.ok ? "" : "fail";
-  } else if (e.type === "understood") note = `${d.intent}, by ${d.source === "llm" ? "Claude" : "rules"}`;
+  } else if (e.type === "understood") note = `${d.intent}, by ${d.source === "llm" ? "the model" : "rules"}`;
   else if (e.type === "handoff") { note = HANDOFF_REASONS[String(d.reason)] ?? String(d.reason ?? ""); tone = "human"; }
   else if (e.type === "pincode_rejected") note = `${d.pincode} (${String(d.reason).replace("_", " ")})`;
   else if (e.type === "resolved") note = outcomeLabel(String(d.outcome ?? ""));
@@ -93,7 +95,7 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
     setTms("Loading from the TMS…");
     try {
       const r = await api<{ tms: { status: string; next_attempt: { date: string; slot: string } | null; timeline?: { at: string; event: string; detail: string }[] } | null }>(`/api/ops/conversations/${id}?tms=1`);
-      setTms(r.tms ? [`Status ${r.tms.status}`, ...(r.tms.timeline ?? []).map((t) => `${clock(t.at)} ${t.event} ${t.detail}`)].join("\n") : "Not found in the TMS.");
+      setTms(r.tms ? [`Status ${r.tms.status}`, `Next attempt ${r.tms.next_attempt ? `${r.tms.next_attempt.date} ${r.tms.next_attempt.slot}` : "none booked"}`, ...(r.tms.timeline ?? []).map((t) => `${clock(t.at)} ${t.event} ${t.detail}`)].join("\n") : "Not found in the TMS.");
     } catch (e) {
       setTms(e instanceof Error ? e.message : "The TMS did not answer.");
     }
@@ -105,6 +107,8 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
   const c = data.conversation;
   const human = c.mode === "human";
   const stamp = c.status === "resolved" ? (c.outcome?.includes("rto") ? "rto" : "ok") : "wait";
+  // The latest re-attempt the TMS accepted, for the label's "Next attempt" line.
+  const booked = data.writes.findLast((w) => w.action === "reattempt" && w.status === "succeeded");
 
   return (
     <>
@@ -121,6 +125,7 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
             </div>
             <div className="conv-actions">
               <button className="btn btn-quiet pane-switch" onClick={() => setShow(show === "side" ? "conv" : "side")}>Shipment and timeline</button>
+              <button className="btn" disabled={busy || c.status === "opted_out"} onClick={() => run({ op: "call" })} title="Rings the customer's chat. They answer there and speak or type.">Call the customer</button>
               {human ? (
                 <button className="btn" disabled={busy} onClick={() => run({ op: "release" })}>Hand back to agent</button>
               ) : (
@@ -128,6 +133,17 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
               )}
             </div>
           </div>
+          {data.writes.length ? (
+            <ul className="written" aria-label="Changes written to the TMS">
+              {data.writes.map((w) => (
+                <li key={w.id} className={w.status === "succeeded" ? "ok" : w.status === "pending" ? "" : "fail"}>
+                  <strong>{WRITE_STATUS[w.status] ?? w.status}</strong>
+                  <span>{describeWrite(w.payload)}{w.status === "succeeded" || w.status === "pending" ? "" : `: ${w.last_error ?? "no reason given"}`}</span>
+                  <time dateTime={w.updated_at} className="small muted num">{clock(w.updated_at)}</time>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <div className="pane-body">
             <div className="thread" aria-live="polite">
               {data.messages.map((m) => (
@@ -173,6 +189,7 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
               <dt>Address</dt><dd>{[c.address.line1, c.address.landmark ? `near ${c.address.landmark}` : null, c.address.city].filter(Boolean).join(", ")} <span className="num">{c.address.pincode}</span></dd>
               <dt>Parcel</dt><dd>{c.items.map((i) => `${i.name} x${i.qty}`).join(", ")}, <span className="num">₹{Number(c.cod_amount ?? 0)}</span> {c.payment_mode}</dd>
               <dt>Failed</dt><dd>{REASONS[c.reason_code] ?? c.reason_code}. {c.courier_remark}{c.attempted_at ? `, ${dayLabel(c.attempted_at)} ${clock(c.attempted_at)}` : ""}</dd>
+              {booked ? <><dt>Next attempt</dt><dd><strong>{attemptLabel(booked.payload)}</strong></dd></> : null}
             </dl>
             <div className="label-tear">
               <span className={`stamp ${stamp}`}>{c.status === "resolved" ? outcomeLabel(c.outcome) : STATUSES[c.status]}</span>
@@ -220,10 +237,27 @@ export function ConversationPane({ id, onChanged, show, setShow }: { id: string;
               <p className="small muted">Uses the same idempotent write-back as the agent, so a repeated click cannot double-book.</p>
             </form>
             <div className="conv-actions">
-              <button className="btn btn-quiet" disabled={busy || c.status === "opted_out"} onClick={() => run({ op: "call" })}>Place a voice call</button>
               <button className="btn btn-quiet" disabled={busy} onClick={() => run({ op: "close", note: "Closed from the console" })}>Close without a change</button>
             </div>
           </div>
+
+          {data.writes.length ? (
+            <div className="side-section">
+              <h3>Sent to the TMS</h3>
+              <ol className="timeline">
+                {data.writes.map((w) => (
+                  <li key={w.id} className={w.status === "succeeded" || w.status === "pending" ? "" : "fail"}>
+                    <time dateTime={w.updated_at} className="num">{clock(w.updated_at)}</time>
+                    <div>
+                      <span className="what">{describeWrite(w.payload)}</span>
+                      <div className="muted">{WRITE_STATUS[w.status] ?? w.status}{w.attempts > 1 ? ` after ${w.attempts} tries` : ""}{w.last_error && w.status !== "succeeded" ? `: ${w.last_error}` : ""}</div>
+                      <div className="muted num" translate="no" title="The same key is sent on every retry, so the TMS applies this change once.">Key {w.idempotency_key.slice(0, 16)}…</div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          ) : null}
 
           <div className="side-section">
             <h3>Timeline</h3>

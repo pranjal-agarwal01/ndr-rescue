@@ -56,4 +56,27 @@ export const EVENTS: Record<string, string> = {
   closed_by_ops: "Desk closed the conversation",
   customer_message_for_human: "Customer wrote to the desk",
 };
+const WRITE_DAY = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+
+/** A TMS write's payload, as stored in the outbox (see the Action type). */
+export type WritePayload = { type?: string; date?: string; slot?: string; line1?: string; landmark?: string | null; city?: string | null; pincode?: string } | null;
+
+/** "Mon, 28 Dec, evening" for a re-attempt payload. */
+export function attemptLabel(p: WritePayload): string {
+  if (!p?.date || !/^\d{4}-\d{2}-\d{2}$/.test(p.date)) return "";
+  return `${WRITE_DAY.format(new Date(`${p.date}T00:00:00Z`))}, ${p.slot ?? ""}`;
+}
+
+/** What one write changed in the TMS, in plain words. */
+export function describeWrite(p: WritePayload): string {
+  switch (p?.type) {
+    case "reattempt": return `Re-attempt booked for ${attemptLabel(p)}`;
+    case "address_update": return `Address changed to ${[p.line1, p.landmark ? `near ${p.landmark}` : null, p.city, p.pincode].filter(Boolean).join(", ")}`;
+    case "prepaid": return "Switched to online payment and sent the payment link";
+    case "rto": return "Return to the seller confirmed";
+    case "opt_out": return "Customer opted out of messages";
+    default: return String(p?.type ?? "");
+  }
+}
+
 export const outcomeLabel = (o: string | null) => (o ? o.split("+").map((p) => OUTCOMES[p] ?? p).join(" and ") : "");
