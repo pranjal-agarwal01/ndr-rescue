@@ -93,7 +93,11 @@ function engineDeps(tenant: Tenant, conv: Conversation, shipment: Shipment, even
 
 async function persist(conv: Conversation, result: StepResult, extraEvents: EngineEvent[], opts: { customerSpoke?: boolean } = {}): Promise<string[]> {
   if (result.reply) await store.addMessage(conv.id, "agent", result.reply.text, result.reply.keys);
-  await store.addEvents(conv, [...result.events, ...extraEvents]);
+  // Put each TMS write on the timeline where it happened: just before the engine's own
+  // note about it, so "Write-back to TMS" comes before "Resolved", not after.
+  const writes = [...extraEvents];
+  const ordered = result.events.flatMap((e) => ((e.type === "write_ok" || e.type === "write_failed") && writes.length ? [writes.shift()!, e] : [e]));
+  await store.addEvents(conv, [...ordered, ...writes]);
   await store.saveConversation(conv, result.state, { customerSpoke: opts.customerSpoke, agentSpoke: Boolean(result.reply) });
   return result.reply ? [result.reply.text] : [];
 }
